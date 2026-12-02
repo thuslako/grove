@@ -6,6 +6,7 @@ import { GroveError } from './core/errors.js';
 import { basename } from 'node:path';
 import { createWorktree } from './core/create.js';
 import { findPath, listAll, scan, setup, FoundWorktree } from './core/grove.js';
+import { removeWorktree } from './core/remove.js';
 import { mainCheckout } from './core/root.js';
 import { initScript } from './shell.js';
 
@@ -28,6 +29,7 @@ function run(argv: string[]): Output {
     options: {
       projects: { type: 'string' }, root: { type: 'string' }, json: { type: 'boolean' },
       print: { type: 'boolean' }, repo: { type: 'string' }, 'no-fetch': { type: 'boolean' },
+      force: { type: 'boolean' }, 'delete-branch': { type: 'boolean' },
     },
   });
   const [command, arg] = positionals;
@@ -51,6 +53,14 @@ function run(argv: string[]): Output {
     case 'create': {
       const r = createWorktree(env, arg, { repo: values.repo, fetch: !values['no-fetch'] });
       return { data: r, text: r.path, notice: r.note };
+    }
+    case 'rm': {
+      const r = removeWorktree(env, arg, {
+        repo: values.repo, force: values.force, deleteBranch: values['delete-branch'],
+      });
+      const text = [`Removed ${r.removed.path}`, r.branchDeleted ? `Deleted branch ${r.removed.branch}` : r.note]
+        .filter(Boolean).join('\n');
+      return { data: r, text };
     }
     case 'init':
       return { data: {}, text: initScript(arg) };
