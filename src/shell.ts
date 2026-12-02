@@ -3,14 +3,14 @@
 import { GroveError } from './core/errors.js';
 
 // Subcommands that never jump. Anything else is a query.
-const PASS_THROUGH = 'init|setup|scan|path|ls|rm|mcp|agent-help|help|create|-*|""';
+const PASS_THROUGH = 'init|setup|scan|path|ls|rm|mcp|agent-help|help|create|-*';
 
 export function initScript(shell: string | undefined): string {
   if (shell !== 'zsh' && shell !== 'bash') {
     throw new GroveError('usage', 'grove init needs a shell: zsh or bash.');
   }
   return `grove() {
-  local out a
+  local out a t=\${GROVE_FORCE_TTY:-}
   case "$1" in
     ${PASS_THROUGH}) command grove "$@"; return $? ;;
     root)
@@ -18,7 +18,11 @@ export function initScript(shell: string | undefined): string {
         case "$a" in --print|--json) command grove "$@"; return $? ;; esac
       done ;;
   esac
-  out=$(command grove "$@") || return $?
+  # stdout is captured below, so tell the binary whether a person is at the terminal.
+  [ -t 0 ] && [ -t 1 ] && t=1
+  # No query and no person: the binary lists, so do not jump.
+  [ -z "$1" ] && [ -z "$t" ] && { command grove; return $?; }
+  out=$(GROVE_FORCE_TTY=$t command grove "$@") || return $?
   [ -n "$out" ] && cd -- "$out"
 }
 gv() { grove "$@"; }`;

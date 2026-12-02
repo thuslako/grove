@@ -7,6 +7,7 @@ import { basename } from 'node:path';
 import { findPath, listAll, scan, setup, FoundWorktree } from './core/grove.js';
 import { mainCheckout } from './core/root.js';
 import { initScript } from './shell.js';
+import { askSetup, isPerson, pick, rcHint } from './person.js';
 
 // Exit codes: 0 success, 1 error, 2 many matches, 3 no match.
 const EXIT: Record<string, number> = { many_matches: 2, no_match: 3 };
@@ -30,8 +31,9 @@ function run(argv: string[]): Output {
   const [command, arg] = positionals;
   switch (command) {
     case 'setup': {
-      const r = setup(env, values);
-      return { data: r, text: `Saved config to ${r.configPath}\nFound ${r.repos.length} repos` };
+      const r = setup(env, isPerson(Boolean(values.json)) ? askSetup(values) : values);
+      if (!values.json) for (const w of r.warnings) console.error(`grove: warning: ${w}`);
+      return { data: r, text: `Saved config to ${r.configPath}\nFound ${r.repos.length} repos\n${rcHint()}` };
     }
     case 'scan': {
       const r = scan(env);
@@ -54,9 +56,22 @@ function run(argv: string[]): Output {
     }
     default: {
       // A bare query: print the match path for the shell function to jump to.
-      if (!command) throw new GroveError('usage', 'Usage: grove <query>');
-      const r = findPath(env, command, { repo: values.repo });
-      return { data: r, text: r.path };
+      // Person mode picks from a list; agent mode lists (no query) or exits 2.
+      const person = isPerson(Boolean(values.json));
+      if (!command) {
+        const worktrees = listAll(env, undefined, { repo: values.repo });
+        if (!person) return { data: { worktrees }, text: formatList(worktrees) };
+        const r = worktrees.length === 1 ? worktrees[0] : pick(worktrees);
+        return { data: r, text: r.path };
+      }
+      try {
+        const r = findPath(env, command, { repo: values.repo });
+        return { data: r, text: r.path };
+      } catch (e) {
+        if (!person || !(e instanceof GroveError) || e.code !== 'many_matches') throw e;
+        const r = pick(e.data!.matches as FoundWorktree[]);
+        return { data: r, text: r.path };
+      }
     }
   }
 }
