@@ -66,17 +66,27 @@ function formatList(list: FoundWorktree[]): string {
   return list.map((w) => [basename(w.repo), w.branch ?? '(detached)', w.path].join('\t')).join('\n');
 }
 
-const json = process.argv.includes('--json');
-try {
-  const out = run(process.argv.slice(2));
-  console.log(json ? JSON.stringify({ version: 1, ...out.data }) : out.text);
-} catch (e) {
-  const err = e instanceof GroveError ? e : new GroveError('usage', (e as Error).message);
-  if (json) console.log(JSON.stringify({ version: 1, code: err.code, message: err.message, ...err.data }));
-  else {
-    console.error(`grove: ${err.message}`);
-    // Exit 2: the list goes to stdout so agents can read it.
-    if (err.code === 'many_matches') console.log(formatList(err.data!.matches as FoundWorktree[]));
+function cliMain(): void {
+  const json = process.argv.includes('--json');
+  try {
+    const out = run(process.argv.slice(2));
+    console.log(json ? JSON.stringify({ version: 1, ...out.data }) : out.text);
+  } catch (e) {
+    const err = e instanceof GroveError ? e : new GroveError('usage', (e as Error).message);
+    if (json) console.log(JSON.stringify({ version: 1, code: err.code, message: err.message, ...err.data }));
+    else {
+      console.error(`grove: ${err.message}`);
+      // Exit 2: the list goes to stdout so agents can read it.
+      if (err.code === 'many_matches') console.log(formatList(err.data!.matches as FoundWorktree[]));
+    }
+    process.exitCode = EXIT[err.code] ?? 1;
   }
-  process.exitCode = EXIT[err.code] ?? 1;
+}
+
+// `grove mcp` loads the MCP adapter on demand; other commands never import it.
+if (process.argv[2] === 'mcp') {
+  const { serve } = await import('./mcp.js');
+  await serve(env);
+} else {
+  cliMain();
 }
