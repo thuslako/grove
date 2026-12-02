@@ -5,6 +5,8 @@ import { configPath } from './core/config.js';
 import { GroveError } from './core/errors.js';
 import { basename } from 'node:path';
 import { findPath, listAll, scan, setup, FoundWorktree } from './core/grove.js';
+import { mainCheckout } from './core/root.js';
+import { initScript } from './shell.js';
 
 // Exit codes: 0 success, 1 error, 2 many matches, 3 no match.
 const EXIT: Record<string, number> = { many_matches: 2, no_match: 3 };
@@ -20,7 +22,10 @@ function run(argv: string[]): Output {
   const { values, positionals } = parseArgs({
     args: argv,
     allowPositionals: true,
-    options: { projects: { type: 'string' }, root: { type: 'string' }, json: { type: 'boolean' }, repo: { type: 'string' } },
+    options: {
+      projects: { type: 'string' }, root: { type: 'string' }, json: { type: 'boolean' },
+      print: { type: 'boolean' }, repo: { type: 'string' },
+    },
   });
   const [command, arg] = positionals;
   switch (command) {
@@ -40,8 +45,19 @@ function run(argv: string[]): Output {
       const worktrees = listAll(env, arg, { repo: values.repo });
       return { data: { worktrees }, text: formatList(worktrees) };
     }
-    default:
-      throw new GroveError('usage', `Unknown command: ${command ?? '(none)'}`);
+    case 'init':
+      return { data: {}, text: initScript(arg) };
+    case 'root': {
+      // Prints the path and never jumps; the shell function does the cd (ADR 0003).
+      const r = mainCheckout(env, process.cwd());
+      return { data: r, text: r.path };
+    }
+    default: {
+      // A bare query: print the match path for the shell function to jump to.
+      if (!command) throw new GroveError('usage', 'Usage: grove <query>');
+      const r = findPath(env, command, { repo: values.repo });
+      return { data: r, text: r.path };
+    }
   }
 }
 
