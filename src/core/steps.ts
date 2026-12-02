@@ -1,12 +1,12 @@
 // Setup steps (GLOSSARY): files to copy and commands to run in a worktree. Shared by
 // `create`, `setup-run` and later the MCP create tool. Never writes to stdout.
-import { spawnSync } from 'node:child_process';
-import { copyFileSync, lstatSync, mkdirSync, readdirSync, realpathSync } from 'node:fs';
+import { spawn } from 'node:child_process';
+import { copyFile, lstat, mkdir, readdir, realpath } from 'node:fs/promises';
 import { dirname, isAbsolute, join, sep } from 'node:path';
 import { loadConfig } from './config.js';
 import type { Config } from './config.js';
 import { GroveError } from './errors.js';
-import { findPath } from './grove.js';
+import { findPath, isMainCheckout } from './grove.js';
 import type { Env } from './grove.js';
 import { repoSetting } from './settings.js';
 
@@ -40,12 +40,12 @@ function globToRegex(glob: string): RegExp {
 }
 
 /** Every regular file under `dir` as a `/` path relative to it. Skips `.git` and symlinks. */
-function walk(dir: string, rel = ''): string[] {
+async function walk(dir: string, rel = ''): Promise<string[]> {
   const out: string[] = [];
-  for (const e of readdirSync(join(dir, rel), { withFileTypes: true })) {
+  for (const e of await readdir(join(dir, rel), { withFileTypes: true })) {
     if (e.name === '.git' || e.isSymbolicLink()) continue;
     const r = rel ? `${rel}/${e.name}` : e.name;
-    if (e.isDirectory()) out.push(...walk(dir, r));
+    if (e.isDirectory()) out.push(...(await walk(dir, r)));
     else if (e.isFile()) out.push(r);
   }
   return out;
@@ -57,37 +57,40 @@ function safePattern(p: string): boolean {
   return !p.split(/[\\/]/).some((seg) => seg === '..' || seg === '.git');
 }
 
-function copyStep(repo: string, path: string, pattern: string, all: () => string[]): StepResult {
+async function copyStep(repo: string, path: string, pattern: string, all: () => Promise<string[]>): Promise<StepResult> {
   const files: string[] = [];
   if (safePattern(pattern)) {
     const re = globToRegex(pattern.replace(/\\/g, '/').replace(/^\.\//, ''));
-    const realRepo = realpathSync(repo);
-    for (const rel of all().filter((f) => re.test(f))) {
+    const realRepo = await realpath(repo);
+    for (const rel of (await all()).filter((f) => re.test(f))) {
       const from = join(repo, rel);
       // Belt and braces: the real source must sit inside the main checkout.
-      if (!realpathSync(from).startsWith(realRepo + sep) || lstatSync(from).isSymbolicLink()) continue;
+      if (!(await realpath(from)).startsWith(realRepo + sep) || (await lstat(from)).isSymbolicLink()) continue;
       const to = join(path, rel);
-      mkdirSync(dirname(to), { recursive: true });
-      copyFileSync(from, to);
+      await mkdir(dirname(to), { recursive: true });
+      await copyFile(from, to);
       files.push(rel);
     }
   }
   return { type: 'copy', pattern, ok: true, files };
 }
 
-function runStep(path: string, command: string): StepResult {
+function runStep(path: string, command: string): Promise<StepResult> {
   // fd 2 for both: command output never reaches stdout (it carries the path, or MCP JSON-RPC).
-  const r = spawnSync(command, { shell: true, cwd: path, stdio: ['ignore', 2, 2] });
-  const exitCode = r.status;
-  return { type: 'run', command, ok: exitCode === 0, exitCode };
+  return new Promise((done) => {
+    const child = spawn(command, { shell: true, cwd: path, stdio: ['ignore', 2, 2] });
+    const finish = (exitCode: number | null) => done({ type: 'run', command, ok: exitCode === 0, exitCode });
+    child.on('error', () => finish(null));
+    child.on('close', finish);
+  });
 }
 
 /** Run `copy` then `run` for a worktree. Stops at the first failed step with a `step_failed` error. */
-export function runSteps(ctx: StepContext): StepResult[] {
+export async function runSteps(ctx: StepContext): Promise<StepResult[]> {
   const copy = repoSetting(ctx.cfg, ctx.repo, 'copy') ?? [];
   const run = repoSetting(ctx.cfg, ctx.repo, 'run') ?? [];
   const results: StepResult[] = [];
-  let files: string[] | undefined;
+  let files: Promise<string[]> | undefined;
   const all = () => (files ??= walk(ctx.repo));
   const fail = (what: string, why: string): never => {
     throw new GroveError('step_failed', `Setup step failed: ${what} (${why}). Worktree kept at ${ctx.path}`, {
@@ -96,13 +99,13 @@ export function runSteps(ctx: StepContext): StepResult[] {
   };
   for (const pattern of copy) {
     try {
-      results.push(copyStep(ctx.repo, ctx.path, pattern, all));
+      results.push(await copyStep(ctx.repo, ctx.path, pattern, all));
     } catch (e) {
       fail(`copy "${pattern}"`, (e as Error).message);
     }
   }
   for (const command of run) {
-    const r = runStep(ctx.path, command);
+    const r = await runStep(ctx.path, command);
     results.push(r);
     if (!r.ok) fail(`run "${command}"`, r.type === 'run' && r.exitCode !== null ? `exit ${r.exitCode}` : 'killed by signal');
   }
@@ -120,10 +123,10 @@ export interface SetupRunResult {
 export async function setupRun(env: Env, query: string | undefined, opts: { repo?: string } = {}): Promise<SetupRunResult> {
   if (!query) throw new GroveError('usage', 'Usage: grove setup-run <query> [--repo <path>]');
   const found = await findPath(env, query, opts);
-  if (found.path === found.repo) {
+  if (isMainCheckout(found.repo, found.path)) {
     throw new GroveError('main_checkout', `${found.path} is a main checkout. Setup steps run only in other worktrees.`);
   }
   const cfg = loadConfig(env.configPath);
-  const steps = runSteps({ cfg, repo: found.repo, path: found.path, branch: found.branch ?? '' });
+  const steps = await runSteps({ cfg, repo: found.repo, path: found.path, branch: found.branch ?? '' });
   return { ...found, steps };
 }

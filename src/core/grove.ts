@@ -1,8 +1,9 @@
 import { basename, dirname, resolve } from 'node:path';
 import { Config, loadConfig, saveConfig } from './config.js';
 import { GroveError } from './errors.js';
-import { existsSync, readFileSync, realpathSync } from 'node:fs';
-import { listWorktrees, listWorktreesAsync, Worktree } from './git.js';
+import { existsSync, realpathSync } from 'node:fs';
+import { listWorktrees, Worktree } from './git.js';
+import { repoSetting } from './settings.js';
 import { rankWorktree } from './match.js';
 import { findRepos, realFolder } from './repos.js';
 
@@ -84,18 +85,23 @@ function realOrSame(p: string): string {
   }
 }
 
+/** The one "is this the main checkout of `repo`" test: real paths on both sides. */
+export function isMainCheckout(repo: string, path: string): boolean {
+  return realOrSame(repo) === realOrSame(path);
+}
+
 /** Main checkout of the git repo at `folder`, or undefined outside a repo. */
-export function mainCheckoutOf(folder: string): string | undefined {
+export async function mainCheckoutOf(folder: string): Promise<string | undefined> {
   try {
-    return realOrSame(listWorktrees(folder)[0].path);
+    return realOrSame((await listWorktrees(folder))[0].path);
   } catch {
     return undefined;
   }
 }
 
 /** `--repo`: resolve to a main checkout and add it to the known repos. */
-export function addRepo(env: Env, cfg: Config, path: string): string {
-  const main = mainCheckoutOf(realFolder(resolve(env.cwd, path)));
+export async function addRepo(env: Env, cfg: Config, path: string): Promise<string> {
+  const main = await mainCheckoutOf(realFolder(resolve(env.cwd, path)));
   if (!main) throw new GroveError('git_failed', `Not a git repo: ${path}`);
   if (!cfg.repos.includes(main)) {
     cfg.repos = [...cfg.repos, main];
@@ -104,20 +110,8 @@ export function addRepo(env: Env, cfg: Config, path: string): string {
   return main;
 }
 
-/** User config wins over the repo's `.grove.json`. */
-function ticketPrefix(cfg: Config, repo: string): string | undefined {
-  const fromUser = cfg.overrides?.[repo]?.ticketPrefix;
-  if (fromUser) return fromUser;
-  try {
-    const file = JSON.parse(readFileSync(resolve(repo, '.grove.json'), 'utf8'));
-    return typeof file.ticketPrefix === 'string' && file.ticketPrefix ? file.ticketPrefix : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
 function rankHits(cfg: Config, repo: string, trees: Worktree[], query: string): Hit[] {
-  const prefix = ticketPrefix(cfg, repo);
+  const prefix = repoSetting(cfg, repo, 'ticketPrefix');
   const q = prefix && /^\d+$/.test(query) ? `${prefix}-${query}` : query;
   const hits: Hit[] = [];
   for (const w of trees) {
@@ -131,7 +125,7 @@ function rankHits(cfg: Config, repo: string, trees: Worktree[], query: string): 
 /** One `git worktree list` per repo, all in parallel. */
 async function matchesIn(cfg: Config, repos: string[], query: string): Promise<Hit[]> {
   const live = repos.filter((r) => existsSync(r));
-  const lists = await Promise.all(live.map((r) => listWorktreesAsync(r)));
+  const lists = await Promise.all(live.map((r) => listWorktrees(r)));
   return live.flatMap((r, i) => rankHits(cfg, r, lists[i], query)).sort((a, b) => a.rank - b.rank);
 }
 
@@ -141,7 +135,7 @@ async function search(env: Env, cfg: Config, query: string, only?: string): Prom
   // One git call for the current repo: its list also names the main checkout.
   let trees: Worktree[] | undefined;
   try {
-    trees = await listWorktreesAsync(env.cwd);
+    trees = await listWorktrees(env.cwd);
   } catch {
     /* outside a repo */
   }
@@ -156,7 +150,7 @@ async function search(env: Env, cfg: Config, query: string, only?: string): Prom
 /** Matches in rank order. No match: one rescan, then a `no_match` error. */
 async function findMatches(env: Env, query: string, opts: SearchOptions): Promise<Hit[]> {
   let cfg = loadConfig(env.configPath);
-  const only = opts.repo ? addRepo(env, cfg, opts.repo) : undefined;
+  const only = opts.repo ? await addRepo(env, cfg, opts.repo) : undefined;
   let hits = await search(env, cfg, query, only);
   if (!hits.length) {
     scan(env);
@@ -184,8 +178,8 @@ export async function findPath(env: Env, query: string | undefined, opts: Search
 export async function listAll(env: Env, query: string | undefined, opts: SearchOptions = {}): Promise<FoundWorktree[]> {
   if (query) return (await findMatches(env, query, opts)).map(plain);
   const cfg = loadConfig(env.configPath);
-  const repos = opts.repo ? [addRepo(env, cfg, opts.repo)] : cfg.repos;
+  const repos = opts.repo ? [await addRepo(env, cfg, opts.repo)] : cfg.repos;
   const live = repos.filter((r) => existsSync(r));
-  const lists = await Promise.all(live.map((r) => listWorktreesAsync(r)));
+  const lists = await Promise.all(live.map((r) => listWorktrees(r)));
   return live.flatMap((repo, i) => lists[i].map((w) => ({ path: w.path, branch: w.branch, repo })));
 }

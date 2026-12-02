@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, writeFileSync } from 'node:fs';
+import { existsSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fixture } from './harness.mjs';
 
@@ -94,4 +94,29 @@ test('rm works when run from inside the worktree being removed', () => {
   const r = w.run(['rm', 'feat-one'], { cwd: wt.one });
   assert.equal(r.code, 0, r.stderr);
   assert.ok(!existsSync(wt.one));
+});
+
+test('rm --delete-branch: merged into the default branch but not into HEAD is still a success', () => {
+  const { w, a, wt } = fixture(specs);
+  writeFileSync(join(wt.one, 'f.txt'), 'x');
+  w.git(wt.one, 'add', '.');
+  w.git(wt.one, 'commit', '-q', '-m', 'work');
+  // main moves to feat-one's commit; the main checkout's HEAD sits on another branch.
+  w.git(a, 'checkout', '-q', '-b', 'elsewhere');
+  w.git(a, 'branch', '-f', 'main', 'feat-one');
+  const r = w.run(['rm', 'feat-one', '--delete-branch', '--json']);
+  assert.equal(r.code, 0, r.stdout + r.stderr);
+  const j = JSON.parse(r.stdout);
+  assert.ok(!existsSync(wt.one));
+  assert.equal(j.branchDeleted, false);
+  assert.match(j.note, /feat-one.*kept/);
+  assert.ok(branches(w, a).includes('feat-one'));
+});
+
+test('rm: a git failure is a typed error (git_failed), not a raw "usage" error', () => {
+  const { w, wt } = fixture(specs);
+  rmSync(wt.one, { recursive: true }); // git still lists it; `git status` inside it fails
+  const r = w.run(['rm', 'feat-one', '--json']);
+  assert.equal(r.code, 1);
+  assert.equal(JSON.parse(r.stdout).code, 'git_failed');
 });

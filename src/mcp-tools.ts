@@ -98,9 +98,9 @@ export const tools: Tool[] = [
       },
       additionalProperties: false,
     },
-    run(env, args) {
+    async run(env, args) {
       const from = str(args, 'path') ?? str(args, 'repo') ?? env.cwd;
-      return ok(mainCheckout(env, from));
+      return ok(await mainCheckout(env, from));
     },
   },
   {
@@ -119,10 +119,10 @@ export const tools: Tool[] = [
       required: ['name'],
       additionalProperties: false,
     },
-    run(env, args) {
+    async run(env, args) {
       const name = str(args, 'name', true)!;
       const noFetch = bool(args, 'no_fetch');
-      return ok({ ...createWorktree(env, name, { repo: str(args, 'repo'), fetch: !noFetch }) });
+      return ok({ ...(await createWorktree(env, name, { repo: str(args, 'repo'), fetch: !noFetch })) });
     },
   },
   {

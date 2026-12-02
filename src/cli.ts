@@ -60,7 +60,7 @@ async function run(argv: string[]): Promise<Output> {
       return { data: { worktrees }, text: formatList(worktrees) };
     }
     case 'create': {
-      const r = createWorktree(env, arg, { repo: values.repo, fetch: !values['no-fetch'] });
+      const r = await createWorktree(env, arg, { repo: values.repo, fetch: !values['no-fetch'] });
       return { data: r, text: r.path, notice: r.note };
     }
     case 'setup-run': {
@@ -81,7 +81,7 @@ async function run(argv: string[]): Promise<Output> {
       return { data: {}, text: initScript(arg) };
     case 'root': {
       // Prints the path and never jumps; the shell function does the cd (ADR 0003).
-      const r = mainCheckout(env, process.cwd());
+      const r = await mainCheckout(env, process.cwd());
       return { data: r, text: r.path };
     }
     default: {
