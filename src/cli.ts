@@ -10,6 +10,7 @@ import { removeWorktree } from './core/remove.js';
 import { setupRun } from './core/steps.js';
 import { mainCheckout } from './core/root.js';
 import { initScript } from './shell.js';
+import { agentHelpData, agentHelpText, commandHelp } from './help.js';
 import { growTree } from './art.js';
 import { askSetup, isPerson, pick, rcHint } from './person.js';
 
@@ -32,10 +33,12 @@ function run(argv: string[]): Output {
     options: {
       projects: { type: 'string' }, root: { type: 'string' }, json: { type: 'boolean' },
       print: { type: 'boolean' }, repo: { type: 'string' }, 'no-fetch': { type: 'boolean' },
-      force: { type: 'boolean' }, 'delete-branch': { type: 'boolean' },
+      force: { type: 'boolean' }, 'delete-branch': { type: 'boolean' }, help: { type: 'boolean' },
     },
   });
   const [command, arg] = positionals;
+  const usage = values.help ? commandHelp(command) : undefined;
+  if (usage) return { data: { usage }, text: usage };
   switch (command) {
     case 'setup': {
       const person = isPerson(Boolean(values.json));
@@ -72,6 +75,8 @@ function run(argv: string[]): Output {
         .filter(Boolean).join('\n');
       return { data: r, text };
     }
+    case 'agent-help':
+      return { data: agentHelpData(), text: agentHelpText() };
     case 'init':
       return { data: {}, text: initScript(arg) };
     case 'root': {
@@ -125,7 +130,7 @@ function cliMain(): void {
 }
 
 // `grove mcp` loads the MCP adapter on demand; other commands never import it.
-if (process.argv[2] === 'mcp') {
+if (process.argv[2] === 'mcp' && !process.argv.includes('--help')) {
   const { serve } = await import('./mcp.js');
   await serve(env);
 } else {
