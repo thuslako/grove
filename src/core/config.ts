@@ -15,6 +15,8 @@ export interface Config {
 
 export interface RepoSettings {
   ticketPrefix?: string;
+  /** Branch name pattern; `{ticket}` becomes the name given to `grove create`. */
+  branchTemplate?: string;
 }
 
 export function configPath(env: NodeJS.ProcessEnv = process.env): string {

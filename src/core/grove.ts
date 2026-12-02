@@ -85,7 +85,7 @@ function realOrSame(p: string): string {
 }
 
 /** Main checkout of the git repo at `folder`, or undefined outside a repo. */
-function mainCheckoutOf(folder: string): string | undefined {
+export function mainCheckoutOf(folder: string): string | undefined {
   try {
     return realOrSame(listWorktrees(folder)[0].path);
   } catch {
@@ -94,7 +94,7 @@ function mainCheckoutOf(folder: string): string | undefined {
 }
 
 /** `--repo`: resolve to a main checkout and add it to the known repos. */
-function addRepo(env: Env, cfg: Config, path: string): string {
+export function addRepo(env: Env, cfg: Config, path: string): string {
   const main = mainCheckoutOf(realFolder(resolve(env.cwd, path)));
   if (!main) throw new GroveError('git_failed', `Not a git repo: ${path}`);
   if (!cfg.repos.includes(main)) {
