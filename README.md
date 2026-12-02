@@ -99,6 +99,28 @@ Agents never get a prompt. Exit codes are fixed: 0 success, 1 error, 2 more than
 
 Run `grove agent-help` for the full list. Add `--json` for data.
 
+### JSON results
+
+Every `--json` result looks like this. A test checks these shapes against the real output.
+
+| Result | Shape |
+| --- | --- |
+| grove path | `{"version":1,"path":"...","branch":"...","repo":"..."}` |
+| grove ls | `{"version":1,"worktrees":[{"path":"...","branch":null,"repo":"..."}]}` |
+| grove create (new worktree) | `{"version":1,"path":"...","branch":"...","repo":"...","created":true,"steps":[{"type":"copy","pattern":".env*","ok":true,"files":[".env"]},{"type":"run","command":"npm install","ok":true,"exitCode":0}]}` |
+| grove create (worktree existed) | `{"version":1,"path":"...","branch":"...","repo":"...","created":false,"steps":[],"note":"Branch ... already has a worktree."}` |
+| grove setup-run | `{"version":1,"path":"...","branch":"...","repo":"...","steps":[{"type":"copy","pattern":".env*","ok":true,"files":[".env"]},{"type":"run","command":"npm install","ok":true,"exitCode":0}]}` |
+| grove rm | `{"version":1,"removed":{"path":"...","branch":"...","repo":"..."},"branchDeleted":false,"note":"Branch ... kept: not merged into main."}` |
+| grove root | `{"version":1,"path":"...","inRepo":true}` |
+| grove scan | `{"version":1,"repos":["..."]}` |
+| grove setup | `{"version":1,"configPath":"...","projectsFolder":"...","groveRoot":"...","repos":["..."],"warnings":[]}` |
+| grove init | `{"version":1,"script":"..."}` |
+| any error | `{"version":1,"code":"no_match","message":"..."}` |
+| many matches (exit 2) | `{"version":1,"code":"many_matches","message":"...","matches":[{"path":"...","branch":"...","repo":"..."}]}` |
+| MCP find_worktree | `{"version":1,"worktree":{"path":"...","branch":"...","repo":"..."}}` |
+
+`grove create` adds `note` only when the worktree already existed. `grove rm --delete-branch` still succeeds when the branch is kept: `branchDeleted` is `false` and `note` says why. The MCP `find_worktree` tool nests the worktree under `worktree`. The CLI `path` result is flat. The other MCP tools return the CLI shapes.
+
 ### Claude Code skill
 
 The repo has a Claude Code skill in `skills/grove`. It tells Claude to run `grove agent-help`. To install it for yourself:

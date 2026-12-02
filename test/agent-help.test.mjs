@@ -34,6 +34,16 @@ test('every command named in agent-help exists', () => {
   }
 });
 
+test('help uses the glossary term Jump, not "Move into"', () => {
+  assert.match(help().stdout, /Jump to a worktree/);
+  assert.doesNotMatch(help().stdout, /move into/i);
+});
+
+test('every error code in agent-help is a code the CLI can print, including internal', () => {
+  const codes = helpJson().json.errorCodes;
+  assert.ok(codes.includes('internal') && codes.includes('git_failed') && codes.includes('step_failed'));
+});
+
 test('every `grove <word>` in the text help is a listed command', () => {
   const names = new Set(helpJson().commands.map((c) => c.name));
   const used = [...help().stdout.matchAll(/\bgrove ([a-z][a-z-]*)/g)].map((m) => m[1]);

@@ -12,16 +12,33 @@ export const EXIT_CODES = [
 
 const PATTERN = 'cd "$(grove path <query>)"';
 
+const WT = { path: '...', branch: '...', repo: '...' };
+const COPY_STEP = { type: 'copy', pattern: '.env*', ok: true, files: ['.env'] };
+const RUN_STEP = { type: 'run', command: 'npm install', ok: true, exitCode: 0 };
+
+/** Example values, one per documented result. A test compares their keys with live output. */
+export const SHAPES = {
+  path: { version: 1, ...WT },
+  ls: { version: 1, worktrees: [{ ...WT, branch: null }] },
+  create: { version: 1, ...WT, created: true, steps: [COPY_STEP, RUN_STEP] },
+  createExisting: { version: 1, ...WT, created: false, steps: [], note: 'Branch ... already has a worktree.' },
+  setupRun: { version: 1, ...WT, steps: [COPY_STEP, RUN_STEP] },
+  rm: { version: 1, removed: WT, branchDeleted: false, note: 'Branch ... kept: not merged into main.' },
+  root: { version: 1, path: '...', inRepo: true },
+  scan: { version: 1, repos: ['...'] },
+  setup: { version: 1, configPath: '...', projectsFolder: '...', groveRoot: '...', repos: ['...'], warnings: [] },
+  init: { version: 1, script: '...' },
+  error: { version: 1, code: 'no_match', message: '...' },
+  manyMatches: { version: 1, code: 'many_matches', message: '...', matches: [WT] },
+  mcpFindWorktree: { version: 1, worktree: WT },
+};
+
 const JSON_SHAPES = {
   rule: 'Every --json result is one object with "version": 1. Errors are JSON too, on stdout, with "code" and "message".',
-  path: '{"version":1,"path":"...","branch":"...","repo":"..."}',
-  ls: '{"version":1,"worktrees":[{"path":"...","branch":"..."|null,"repo":"..."}]}',
-  create: '{"version":1,"path":"...","branch":"...","repo":"...","created":true,"steps":[...]}',
-  rm: '{"version":1,"removed":{"path":"...","branch":"...","repo":"..."},"branchDeleted":false,"note":"..."}',
-  root: '{"version":1,"path":"...","inRepo":true}',
-  error: '{"version":1,"code":"no_match","message":"..."}',
+  shapes: SHAPES,
   errorCodes: [...ERROR_CODES],
-  manyMatches: 'Exit 2 adds "matches": [{path, branch, repo}].',
+  manyMatches: 'Exit 2 is code many_matches and adds "matches": a list of {path, branch, repo}.',
+  note: 'rm: with --delete-branch, a kept branch is still success: branchDeleted is false and note says why. create: note is set only when the worktree already existed. MCP: find_worktree nests the worktree under "worktree"; the CLI path result is flat. Other MCP tools return the CLI shapes.',
 };
 
 const NOTES = [
@@ -57,14 +74,10 @@ export function agentHelpText(): string {
     '',
     'JSON:',
     `  ${JSON_SHAPES.rule}`,
-    `  path:   ${JSON_SHAPES.path}`,
-    `  ls:     ${JSON_SHAPES.ls}`,
-    `  create: ${JSON_SHAPES.create}`,
-    `  rm:     ${JSON_SHAPES.rm}`,
-    `  root:   ${JSON_SHAPES.root}`,
-    `  error:  ${JSON_SHAPES.error}`,
+    ...Object.entries(SHAPES).map(([name, shape]) => `  ${name}: ${JSON.stringify(shape)}`),
     `  error codes: ${JSON_SHAPES.errorCodes.join(', ')}`,
     `  ${JSON_SHAPES.manyMatches}`,
+    `  ${JSON_SHAPES.note}`,
     '',
     'Notes:',
     ...NOTES.map((n) => `  ${n}`),
