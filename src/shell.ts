@@ -3,7 +3,7 @@
 import { GroveError } from './core/errors.js';
 
 // Subcommands that never jump. Anything else is a query.
-const PASS_THROUGH = 'init|setup|scan|path|ls|mcp|agent-help|help|-*|""';
+const PASS_THROUGH = 'init|setup|setup-run|scan|path|ls|mcp|agent-help|help|-*|""';
 
 export function initScript(shell: string | undefined): string {
   if (shell !== 'zsh' && shell !== 'bash') {

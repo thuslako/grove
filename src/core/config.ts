@@ -17,6 +17,10 @@ export interface RepoSettings {
   ticketPrefix?: string;
   /** Branch name pattern; `{ticket}` becomes the name given to `grove create`. */
   branchTemplate?: string;
+  /** Globs of files to copy from the main checkout into a new worktree. */
+  copy?: string[];
+  /** Shell commands to run in order in the new worktree. */
+  run?: string[];
 }
 
 export function configPath(env: NodeJS.ProcessEnv = process.env): string {

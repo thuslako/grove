@@ -1,12 +1,14 @@
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
-import { basename, join, resolve } from 'node:path';
+import { basename, join } from 'node:path';
 import { loadConfig } from './config.js';
-import type { Config, RepoSettings } from './config.js';
+import type { Config } from './config.js';
 import { GroveError } from './errors.js';
 import { listWorktrees } from './git.js';
 import { addRepo } from './grove.js';
 import type { Env } from './grove.js';
+import { repoSetting } from './settings.js';
+import { runSteps } from './steps.js';
+import type { StepResult } from './steps.js';
 
 export interface CreateOptions {
   /** Limit to this repo (a path); default is the repo of `env.cwd`. */
@@ -24,6 +26,8 @@ export interface CreateResult {
   created: boolean;
   /** Short human note, set when the worktree already existed. */
   note?: string;
+  /** Setup step results, in order. Empty when the worktree already existed. */
+  steps: StepResult[];
 }
 
 function git(cwd: string, args: string[]): string {
@@ -41,18 +45,6 @@ function gitOk(cwd: string, args: string[]): boolean {
     return true;
   } catch {
     return false;
-  }
-}
-
-/** Same shape as ticketPrefix: user config wins over the repo's `.grove.json`. */
-function repoSetting(cfg: Config, repo: string, key: keyof RepoSettings): string | undefined {
-  const fromUser = cfg.overrides?.[repo]?.[key];
-  if (fromUser) return fromUser;
-  try {
-    const file = JSON.parse(readFileSync(resolve(repo, '.grove.json'), 'utf8'));
-    return typeof file[key] === 'string' && file[key] ? file[key] : undefined;
-  } catch {
-    return undefined;
   }
 }
 
@@ -80,9 +72,6 @@ function hasRef(repo: string, ref: string): boolean {
   return gitOk(repo, ['rev-parse', '--verify', '--quiet', ref]);
 }
 
-/** Hook point for setup steps (ALL-42): runs after a new worktree exists, before the result returns. */
-export function afterCreate(_ctx: { cfg: Config; repo: string; path: string; branch: string }): void {}
-
 /** Make a worktree for `name`, or return the one that already has the branch. */
 export function createWorktree(env: Env, name: string | undefined, opts: CreateOptions = {}): CreateResult {
   if (!name) throw new GroveError('usage', 'Usage: grove create <name> [--repo <path>] [--no-fetch]');
@@ -99,7 +88,7 @@ export function createWorktree(env: Env, name: string | undefined, opts: CreateO
 
   const existing = listWorktrees(repo).find((w) => w.branch === branch);
   if (existing) {
-    return { path: existing.path, branch, repo, created: false, note: `Branch ${branch} already has a worktree.` };
+    return { path: existing.path, branch, repo, created: false, steps: [], note: `Branch ${branch} already has a worktree.` };
   }
 
   if (opts.fetch !== false && gitOk(repo, ['remote', 'get-url', 'origin'])) {
@@ -116,6 +105,7 @@ export function createWorktree(env: Env, name: string | undefined, opts: CreateO
     const base = hasRef(repo, 'refs/remotes/origin/HEAD') ? 'origin/HEAD' : 'HEAD';
     git(repo, ['worktree', 'add', '--quiet', '--no-track', '-b', branch, path, base]);
   }
-  afterCreate({ cfg, repo, path, branch });
-  return { path, branch, repo, created: true };
+  // A failed step throws `step_failed` and keeps the worktree.
+  const steps = runSteps({ cfg, repo, path, branch });
+  return { path, branch, repo, created: true, steps };
 }

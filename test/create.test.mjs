@@ -19,7 +19,7 @@ test('create --json returns path, branch, repo, created and version', () => {
   const { w, a } = fixture();
   const r = w.run(['create', 'work-234', '--json'], { cwd: a });
   assert.deepEqual(JSON.parse(r.stdout), {
-    version: 1, path: join(w.root, 'alpha', 'work-234'), branch: 'work-234', repo: a, created: true,
+    version: 1, path: join(w.root, 'alpha', 'work-234'), branch: 'work-234', repo: a, created: true, steps: [],
   });
 });
 
