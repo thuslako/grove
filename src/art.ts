@@ -56,13 +56,18 @@ function keyPressed(): boolean {
   }
 }
 
-/** Grow the tree on stderr in ~4 frames. Any key jumps to the last frame. */
-export function growTree(): void {
-  if (artOff()) return;
-  const tty = Boolean(process.stdin.isTTY);
-  const raw = tty && typeof process.stdin.setRawMode === 'function';
+/**
+ * Run `work`, then grow the tree on stderr in ~4 frames. Any key jumps to the last frame.
+ * Raw mode starts before `work`, so a key pressed while it runs is not echoed on screen.
+ * (A key typed before grove starts is echoed by the terminal; no program can stop that.)
+ * With art off, or if `work` throws, no tree is drawn.
+ */
+export function growTree<T>(work: () => T): T {
+  if (artOff()) return work();
+  const raw = Boolean(process.stdin.isTTY) && typeof process.stdin.setRawMode === 'function';
   if (raw) process.stdin.setRawMode(true);
   try {
+    const result = work();
     let skipped = false;
     FRAMES.forEach((frame, i) => {
       if (skipped && i < FRAMES.length - 1) return;
@@ -73,6 +78,7 @@ export function growTree(): void {
         if (keyPressed()) skipped = true;
       }
     });
+    return result;
   } finally {
     if (raw) process.stdin.setRawMode(false);
   }

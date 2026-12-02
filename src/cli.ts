@@ -61,8 +61,8 @@ type Handled = Exclude<CommandName, 'mcp'>;
 const handlers: Record<Handled, (c: Ctx) => Output | Promise<Output>> = {
   setup({ values }) {
     const person = isPerson(Boolean(values.json));
-    const r = setup(env, person ? askSetup(values) : values);
-    if (person) growTree();
+    const input = person ? askSetup(values) : values;
+    const r = person ? growTree(() => setup(env, input)) : setup(env, input);
     if (!values.json) for (const w of r.warnings) console.error(`grove: warning: ${w}`);
     return { data: r, text: `Saved config to ${r.configPath}\nFound ${r.repos.length} repos\n${rcHint()}` };
   },
