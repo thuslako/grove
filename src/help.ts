@@ -1,21 +1,7 @@
-// Text for `grove agent-help` and `grove <command> --help`. One table feeds both
+// Text for `grove agent-help` and `grove <command> --help`. One table (commands.ts) feeds both
 // the text and the JSON form, so they cannot drift.
-
-interface Command { name: string; usage: string; summary: string }
-
-export const COMMANDS: Command[] = [
-  { name: 'path', usage: 'grove path <query> [--repo <path>]', summary: 'Print only the path of the matching worktree. Does not jump.' },
-  { name: 'ls', usage: 'grove ls [query] [--repo <path>]', summary: 'List worktrees: repo, branch, path.' },
-  { name: 'create', usage: 'grove create <name> [--repo <path>] [--no-fetch]', summary: 'Make a worktree and run the repo setup steps. Prints its path. Reuses an existing worktree for the branch.' },
-  { name: 'setup-run', usage: 'grove setup-run <query> [--repo <path>]', summary: 'Run the setup steps again in an existing worktree.' },
-  { name: 'rm', usage: 'grove rm <query> [--repo <path>] [--force] [--delete-branch]', summary: 'Remove a worktree. Refuses a main checkout and uncommitted changes unless --force. Keeps the branch unless --delete-branch (merged only).' },
-  { name: 'root', usage: 'grove root [--print]', summary: 'Print the path of the main checkout, or the projects folder outside a repo.' },
-  { name: 'scan', usage: 'grove scan', summary: 'Find repos cloned since setup.' },
-  { name: 'setup', usage: 'grove setup --projects <dir> --root <dir>', summary: 'Save the projects folder and grove root. Pass both flags: without a TTY it never asks.' },
-  { name: 'init', usage: 'grove init zsh|bash', summary: 'Print the shell function that makes a bare `grove <query>` jump. For people.' },
-  { name: 'mcp', usage: 'grove mcp', summary: 'Run an MCP server on stdio. An option for agents that prefer tools over a shell.' },
-  { name: 'agent-help', usage: 'grove agent-help [--json]', summary: 'Print this help.' },
-];
+import { COMMANDS } from './commands.js';
+import { ERROR_CODES } from './core/errors.js';
 
 export const EXIT_CODES = [
   { code: 0, meaning: 'success' },
@@ -34,7 +20,7 @@ const JSON_SHAPES = {
   rm: '{"version":1,"removed":{"path":"...","branch":"...","repo":"..."},"branchDeleted":false,"note":"..."}',
   root: '{"version":1,"path":"...","inRepo":true}',
   error: '{"version":1,"code":"no_match","message":"..."}',
-  errorCodes: ['no_match', 'many_matches', 'dirty', 'main_checkout', 'step_failed', 'usage', 'no_config', 'bad_config', 'not_a_folder', 'git_failed', 'cancelled'],
+  errorCodes: [...ERROR_CODES],
   manyMatches: 'Exit 2 adds "matches": [{path, branch, repo}].',
 };
 
@@ -60,7 +46,7 @@ export function agentHelpText(): string {
   return [
     'grove: find, make and remove git worktrees across many repos.',
     '',
-    'Move into a worktree:',
+    'Jump to a worktree:',
     `  ${PATTERN}`,
     '',
     'Commands (add --json for machine output):',

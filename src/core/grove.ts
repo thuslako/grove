@@ -140,7 +140,8 @@ async function search(env: Env, cfg: Config, query: string, only?: string): Prom
     /* outside a repo */
   }
   const current = trees && realOrSame(trees[0].path);
-  if (trees && current && cfg.repos.includes(current)) {
+  // The current repo comes first even when it is not in the config.
+  if (trees && current) {
     const here = rankHits(cfg, current, trees, query).sort((a, b) => a.rank - b.rank);
     if (here.length) return here;
   }

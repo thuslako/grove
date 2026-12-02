@@ -1,0 +1,19 @@
+// The one command table. The CLI handlers, the help text and the shell function all derive from it.
+// Add a command here, then add its handler in cli.ts (the compiler asks for it).
+
+export const COMMANDS = [
+  { name: 'path', passThrough: true, usage: 'grove path <query> [--repo <path>]', summary: 'Print only the path of the matching worktree. Does not jump.' },
+  { name: 'ls', passThrough: true, usage: 'grove ls [query] [--repo <path>]', summary: 'List worktrees: repo, branch, path.' },
+  { name: 'create', passThrough: false, usage: 'grove create <name> [--repo <path>] [--no-fetch]', summary: 'Make a worktree and run the repo setup steps. Prints its path. Reuses an existing worktree for the branch.' },
+  { name: 'setup-run', passThrough: true, usage: 'grove setup-run <query> [--repo <path>]', summary: 'Run the setup steps again in an existing worktree.' },
+  { name: 'rm', passThrough: false, usage: 'grove rm <query> [--repo <path>] [--force] [--delete-branch]', summary: 'Remove a worktree. Refuses a main checkout and uncommitted changes unless --force. Keeps the branch unless --delete-branch (merged only).' },
+  { name: 'root', passThrough: false, usage: 'grove root [--print]', summary: 'Print the path of the main checkout, or the projects folder outside a repo.' },
+  { name: 'scan', passThrough: true, usage: 'grove scan', summary: 'Find repos cloned since setup.' },
+  { name: 'setup', passThrough: true, usage: 'grove setup --projects <dir> --root <dir>', summary: 'Save the projects folder and grove root. Pass both flags: without a TTY it never asks.' },
+  { name: 'init', passThrough: true, usage: 'grove init zsh|bash', summary: 'Print the shell function that makes a bare `grove <query>` jump. For people.' },
+  { name: 'mcp', passThrough: true, usage: 'grove mcp', summary: 'Run an MCP server on stdio. An option for agents that prefer tools over a shell.' },
+  { name: 'agent-help', passThrough: true, usage: 'grove agent-help [--json]', summary: 'Print this help.' },
+  { name: 'help', passThrough: true, usage: 'grove help', summary: 'Print the usage line of every command.' },
+] as const;
+
+export type CommandName = (typeof COMMANDS)[number]['name'];

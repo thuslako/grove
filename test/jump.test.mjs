@@ -90,6 +90,24 @@ test('init rejects an unknown shell with exit 1', () => {
   assert.match(r.stderr, /zsh|bash/);
 });
 
+test('init --json keeps the script: {version, script}', () => {
+  const w = makeWorld();
+  const plain = w.run(['init', 'zsh']).stdout.trimEnd();
+  const r = w.run(['init', 'zsh', '--json']);
+  assert.equal(r.code, 0, r.stderr);
+  const j = JSON.parse(r.stdout);
+  assert.equal(j.version, 1);
+  assert.equal(j.script, plain);
+  assert.match(j.script, /grove\s*\(\)/);
+});
+
+test('`grove help` shows the usage and exits 0 (it is not a query)', () => {
+  const w = makeWorld();
+  const r = w.run(['help']);
+  assert.equal(r.code, 0, r.stderr);
+  assert.match(r.stdout, /^Usage: grove/);
+});
+
 test('root --print prints the main checkout path from a worktree', () => {
   const { w, a, wt } = fixture();
   const r = w.run(['root', '--print'], { cwd: wt });

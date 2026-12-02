@@ -39,14 +39,9 @@ export function ask(question: string, fallback?: string): string {
   return line.trim() || fallback || '';
 }
 
-/** Header for the pick list: static leaf and title (empty when art is off). */
-export function pickHeader(): string {
-  return leafHeader();
-}
-
 /** Numbered pick list on stderr. Returns the chosen worktree; empty or bad input cancels. */
 export function pick(list: FoundWorktree[]): FoundWorktree {
-  const header = pickHeader();
+  const header = leafHeader(); // static leaf and title; empty when art is off
   if (header) process.stderr.write(header + '\n');
   list.forEach((w, i) => {
     process.stderr.write(`${i + 1}) ${basename(w.repo)}  ${w.branch ?? '(detached)'}  ${w.path}\n`);

@@ -1,9 +1,10 @@
 // Shell function text for `grove init` (ADR 0003). The binary never changes folder;
 // the function reads one path from stdout and calls cd.
+import { COMMANDS } from './commands.js';
 import { GroveError } from './core/errors.js';
 
-// Subcommands that never jump. Anything else is a query.
-const PASS_THROUGH = 'init|setup|setup-run|scan|path|ls|mcp|agent-help|help|-*';
+// Subcommands that never jump (from the command table). Anything else is a query.
+const PASS_THROUGH = [...COMMANDS.filter((c) => c.passThrough).map((c) => c.name), '-*'].join('|');
 
 export function initScript(shell: string | undefined): string {
   if (shell !== 'zsh' && shell !== 'bash') {

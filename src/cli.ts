@@ -10,6 +10,7 @@ import { removeWorktree } from './core/remove.js';
 import { setupRun } from './core/steps.js';
 import { mainCheckout } from './core/root.js';
 import { initScript } from './shell.js';
+import type { CommandName } from './commands.js';
 import { agentHelpData, agentHelpText, commandHelp } from './help.js';
 import { growTree } from './art.js';
 import { askSetup, isPerson, pick, rcHint } from './person.js';
@@ -47,70 +48,85 @@ async function run(argv: string[]): Promise<Output> {
   const [command, arg] = positionals;
   const usage = values.help ? commandHelp(command) : undefined;
   if (usage) return { data: { usage }, text: usage };
-  switch (command) {
-    case 'setup': {
-      const person = isPerson(Boolean(values.json));
-      const r = setup(env, person ? askSetup(values) : values);
-      if (person) growTree();
-      if (!values.json) for (const w of r.warnings) console.error(`grove: warning: ${w}`);
-      return { data: r, text: `Saved config to ${r.configPath}\nFound ${r.repos.length} repos\n${rcHint()}` };
-    }
-    case 'scan': {
-      const r = scan(env);
-      return { data: r, text: `Found ${r.repos.length} repos` };
-    }
-    case 'path': {
-      const r = await findPath(env, arg, { repo: values.repo });
-      return { data: r, text: r.path };
-    }
-    case 'ls': {
-      const worktrees = await listAll(env, arg, { repo: values.repo });
-      return { data: { worktrees }, text: formatList(worktrees) };
-    }
-    case 'create': {
-      const r = await createWorktree(env, arg, { repo: values.repo, fetch: !values['no-fetch'] });
-      return { data: r, text: r.path, notice: r.note };
-    }
-    case 'setup-run': {
-      const r = await setupRun(env, arg, { repo: values.repo });
-      return { data: r, text: r.path };
-    }
-    case 'rm': {
-      const r = await removeWorktree(env, arg, {
-        repo: values.repo, force: values.force, deleteBranch: values['delete-branch'],
-      });
-      const text = [`Removed ${r.removed.path}`, r.branchDeleted ? `Deleted branch ${r.removed.branch}` : r.note]
-        .filter(Boolean).join('\n');
-      return { data: r, text };
-    }
-    case 'agent-help':
-      return { data: agentHelpData(), text: agentHelpText() };
-    case 'init':
-      return { data: {}, text: initScript(arg) };
-    case 'root': {
-      // Prints the path and never jumps; the shell function does the cd (ADR 0003).
-      const r = await mainCheckout(env, process.cwd());
-      return { data: r, text: r.path };
-    }
-    default: {
-      // A bare query: print the match path for the shell function to jump to.
-      // Person mode picks from a list; agent mode lists (no query) or exits 2.
-      const person = isPerson(Boolean(values.json));
-      if (!command) {
-        const worktrees = await listAll(env, undefined, { repo: values.repo });
-        if (!person) return { data: { worktrees }, text: formatList(worktrees) };
-        const r = worktrees.length === 1 ? worktrees[0] : pick(worktrees);
-        return { data: r, text: r.path };
-      }
-      try {
-        const r = await findPath(env, command, { repo: values.repo });
-        return { data: r, text: r.path };
-      } catch (e) {
-        if (!person || !(e instanceof GroveError) || e.code !== 'many_matches') throw e;
-        const r = pick(e.data!.matches as FoundWorktree[]);
-        return { data: r, text: r.path };
-      }
-    }
+  const handler = command && Object.hasOwn(handlers, command) ? handlers[command as Handled] : undefined;
+  return handler ? handler({ values, arg }) : bareQuery(values, command);
+}
+
+type Values = ReturnType<typeof parseFlags>['values'];
+interface Ctx { values: Values; arg: string | undefined }
+// `mcp` is served by cliMain below, before `run`.
+type Handled = Exclude<CommandName, 'mcp'>;
+
+// One handler per command in the table (src/commands.ts); the type makes a missing one a compile error.
+const handlers: Record<Handled, (c: Ctx) => Output | Promise<Output>> = {
+  setup({ values }) {
+    const person = isPerson(Boolean(values.json));
+    const r = setup(env, person ? askSetup(values) : values);
+    if (person) growTree();
+    if (!values.json) for (const w of r.warnings) console.error(`grove: warning: ${w}`);
+    return { data: r, text: `Saved config to ${r.configPath}\nFound ${r.repos.length} repos\n${rcHint()}` };
+  },
+  scan() {
+    const r = scan(env);
+    return { data: r, text: `Found ${r.repos.length} repos` };
+  },
+  async path({ values, arg }) {
+    const r = await findPath(env, arg, { repo: values.repo });
+    return { data: r, text: r.path };
+  },
+  async ls({ values, arg }) {
+    const worktrees = await listAll(env, arg, { repo: values.repo });
+    return { data: { worktrees }, text: formatList(worktrees) };
+  },
+  async create({ values, arg }) {
+    const r = await createWorktree(env, arg, { repo: values.repo, fetch: !values['no-fetch'] });
+    return { data: r, text: r.path, notice: r.note };
+  },
+  async 'setup-run'({ values, arg }) {
+    const r = await setupRun(env, arg, { repo: values.repo });
+    return { data: r, text: r.path };
+  },
+  async rm({ values, arg }) {
+    const r = await removeWorktree(env, arg, {
+      repo: values.repo, force: values.force, deleteBranch: values['delete-branch'],
+    });
+    const text = [`Removed ${r.removed.path}`, r.branchDeleted ? `Deleted branch ${r.removed.branch}` : r.note]
+      .filter(Boolean).join('\n');
+    return { data: r, text };
+  },
+  'agent-help': () => ({ data: agentHelpData(), text: agentHelpText() }),
+  init({ arg }) {
+    const script = initScript(arg);
+    return { data: { script }, text: script };
+  },
+  help() {
+    const usage = commandHelp(undefined)!;
+    return { data: { usage }, text: usage };
+  },
+  async root() {
+    // Prints the path and never jumps; the shell function does the cd (ADR 0003).
+    const r = await mainCheckout(env, process.cwd());
+    return { data: r, text: r.path };
+  },
+};
+
+// A bare query: print the match path for the shell function to jump to.
+// Person mode picks from a list; agent mode lists (no query) or exits 2.
+async function bareQuery(values: Values, command: string | undefined): Promise<Output> {
+  const person = isPerson(Boolean(values.json));
+  if (!command) {
+    const worktrees = await listAll(env, undefined, { repo: values.repo });
+    if (!person) return { data: { worktrees }, text: formatList(worktrees) };
+    const r = worktrees.length === 1 ? worktrees[0] : pick(worktrees);
+    return { data: r, text: r.path };
+  }
+  try {
+    const r = await findPath(env, command, { repo: values.repo });
+    return { data: r, text: r.path };
+  } catch (e) {
+    if (!person || !(e instanceof GroveError) || e.code !== 'many_matches') throw e;
+    const r = pick(e.data!.matches as FoundWorktree[]);
+    return { data: r, text: r.path };
   }
 }
 
