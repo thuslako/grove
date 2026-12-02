@@ -3,15 +3,21 @@
 import { GroveError } from './core/errors.js';
 
 // Subcommands that never jump. Anything else is a query.
-const PASS_THROUGH = 'init|setup|scan|path|ls|rm|mcp|agent-help|help|create|-*';
+const PASS_THROUGH = 'init|setup|scan|path|ls|mcp|agent-help|help|create|-*';
 
 export function initScript(shell: string | undefined): string {
   if (shell !== 'zsh' && shell !== 'bash') {
     throw new GroveError('usage', 'grove init needs a shell: zsh or bash.');
   }
   return `grove() {
-  local out a t=\${GROVE_FORCE_TTY:-}
+  local out a main t=\${GROVE_FORCE_TTY:-}
   case "$1" in
+    rm)
+      # Removing the worktree we stand in: find the main checkout first, move there after.
+      main=$(command grove root --print 2>/dev/null)
+      command grove "$@" || return $?
+      [ -d "$PWD" ] || { [ -n "$main" ] && cd -- "$main"; }
+      return 0 ;;
     ${PASS_THROUGH}) command grove "$@"; return $? ;;
     root)
       for a in "$@"; do
