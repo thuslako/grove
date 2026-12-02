@@ -1,8 +1,9 @@
 // Typed errors. The core throws these; adapters turn them into output and exit codes.
-export type ErrorCode = 'usage' | 'no_config' | 'bad_config' | 'not_a_folder' | 'git_failed' | 'no_match';
+export type ErrorCode = 'usage' | 'no_config' | 'bad_config' | 'not_a_folder' | 'git_failed' | 'no_match' | 'many_matches';
 
 export class GroveError extends Error {
-  constructor(readonly code: ErrorCode, message: string) {
+  /** `data` is extra structured detail for adapters, e.g. the matches of `many_matches`. */
+  constructor(readonly code: ErrorCode, message: string, readonly data?: Record<string, unknown>) {
     super(message);
     this.name = 'GroveError';
   }

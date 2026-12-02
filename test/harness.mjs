@@ -49,6 +49,11 @@ export function makeWorld() {
       return where;
     },
     readConfig: () => JSON.parse(readFileSync(world.config, 'utf8')),
+    // Edit the saved config in place (for user overrides).
+    updateConfig(fn) {
+      const cfg = JSON.parse(readFileSync(world.config, 'utf8'));
+      writeFileSync(world.config, JSON.stringify(fn(cfg) ?? cfg, null, 2));
+    },
     configExists: () => existsSync(world.config),
     // Run the built binary. Returns { code, stdout, stderr }.
     run(args, opts = {}) {
@@ -66,4 +71,17 @@ export function makeWorld() {
   };
   mkdirSync(world.projects, { recursive: true });
   return world;
+}
+
+// Two repos (alpha, beta). Each spec: [repo, branch, folder name under the grove root].
+export function fixture(specs = {}) {
+  const w = makeWorld();
+  const repos = { a: w.makeRepo('alpha'), b: w.makeRepo('beta') };
+  const names = { a: 'alpha', b: 'beta' };
+  const wt = {};
+  for (const [key, [r, branch, folder]] of Object.entries(specs)) {
+    wt[key] = w.addWorktree(repos[r], branch, join(w.root, names[r], folder ?? branch.replace(/\//g, '_')));
+  }
+  w.setup();
+  return { w, a: repos.a, b: repos.b, wt };
 }

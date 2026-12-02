@@ -1,12 +1,15 @@
-import { dirname, resolve } from 'node:path';
+import { basename, dirname, resolve } from 'node:path';
 import { Config, loadConfig, saveConfig } from './config.js';
 import { GroveError } from './errors.js';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { listWorktrees } from './git.js';
+import { rankWorktree } from './match.js';
 import { findRepos, realFolder } from './repos.js';
 
 export interface Env {
   configPath: string;
+  /** The caller's folder, used to find the current repo. */
+  cwd: string;
 }
 
 export interface SetupInput {
@@ -48,18 +51,120 @@ export function scan(env: Env): ScanResult {
 
 export interface FoundWorktree {
   path: string;
-  branch: string;
+  /** Null for a detached HEAD. */
+  branch: string | null;
+  /** Main checkout path of the repo. */
   repo: string;
 }
 
-/** The worktree whose branch name equals `branch`, in any known repo. */
-export function findPath(env: Env, branch: string | undefined): FoundWorktree {
-  if (!branch) throw new GroveError('usage', 'grove path needs a branch name.');
-  const cfg = loadConfig(env.configPath);
-  for (const repo of cfg.repos) {
-    if (!existsSync(repo)) continue;
-    const hit = listWorktrees(repo).find((w) => w.branch === branch);
-    if (hit) return { path: hit.path, branch, repo };
+export interface SearchOptions {
+  /** Limit to this repo (a path). It is added to the known repos. */
+  repo?: string;
+}
+
+interface Hit extends FoundWorktree {
+  rank: number;
+}
+
+function realOrSame(p: string): string {
+  try {
+    return realpathSync(p);
+  } catch {
+    return p;
   }
-  throw new GroveError('no_match', `No worktree on branch "${branch}" in any known repo.`);
+}
+
+/** Main checkout of the git repo at `folder`, or undefined outside a repo. */
+function mainCheckoutOf(folder: string): string | undefined {
+  try {
+    return realOrSame(listWorktrees(folder)[0].path);
+  } catch {
+    return undefined;
+  }
+}
+
+/** `--repo`: resolve to a main checkout and add it to the known repos. */
+function addRepo(env: Env, cfg: Config, path: string): string {
+  const main = mainCheckoutOf(realFolder(resolve(env.cwd, path)));
+  if (!main) throw new GroveError('git_failed', `Not a git repo: ${path}`);
+  if (!cfg.repos.includes(main)) {
+    cfg.repos = [...cfg.repos, main];
+    saveConfig(env.configPath, cfg);
+  }
+  return main;
+}
+
+/** User config wins over the repo's `.grove.json`. */
+function ticketPrefix(cfg: Config, repo: string): string | undefined {
+  const fromUser = cfg.overrides?.[repo]?.ticketPrefix;
+  if (fromUser) return fromUser;
+  try {
+    const file = JSON.parse(readFileSync(resolve(repo, '.grove.json'), 'utf8'));
+    return typeof file.ticketPrefix === 'string' && file.ticketPrefix ? file.ticketPrefix : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function matchesIn(cfg: Config, repos: string[], query: string): Hit[] {
+  const hits: Hit[] = [];
+  for (const repo of repos) {
+    if (!existsSync(repo)) continue;
+    const prefix = ticketPrefix(cfg, repo);
+    const q = prefix && /^\d+$/.test(query) ? `${prefix}-${query}` : query;
+    for (const w of listWorktrees(repo)) {
+      const names = w.branch ? [w.branch, basename(w.path)] : [basename(w.path)];
+      const rank = rankWorktree(names, q);
+      if (rank !== null) hits.push({ path: w.path, branch: w.branch, repo, rank });
+    }
+  }
+  return hits.sort((a, b) => a.rank - b.rank);
+}
+
+/** Search order: `--repo` only; else the current repo, then all known repos; outside a repo, all. */
+function search(env: Env, cfg: Config, query: string, only?: string): Hit[] {
+  if (only) return matchesIn(cfg, [only], query);
+  const current = mainCheckoutOf(env.cwd);
+  if (current && cfg.repos.includes(current)) {
+    const here = matchesIn(cfg, [current], query);
+    if (here.length) return here;
+  }
+  return matchesIn(cfg, cfg.repos, query);
+}
+
+/** Matches in rank order. No match: one rescan, then a `no_match` error. */
+function findMatches(env: Env, query: string, opts: SearchOptions): Hit[] {
+  let cfg = loadConfig(env.configPath);
+  const only = opts.repo ? addRepo(env, cfg, opts.repo) : undefined;
+  let hits = search(env, cfg, query, only);
+  if (!hits.length) {
+    scan(env);
+    cfg = loadConfig(env.configPath);
+    hits = search(env, cfg, query, only);
+  }
+  if (!hits.length) throw new GroveError('no_match', `No worktree matches "${query}".`);
+  return hits;
+}
+
+const plain = ({ path, branch, repo }: Hit): FoundWorktree => ({ path, branch, repo });
+
+/** The one best match for `query`. A tie on the best rank is `many_matches`. */
+export function findPath(env: Env, query: string | undefined, opts: SearchOptions = {}): FoundWorktree {
+  if (!query) throw new GroveError('usage', 'grove path needs a query.');
+  const hits = findMatches(env, query, opts);
+  const best = hits.filter((h) => h.rank === hits[0].rank).map(plain);
+  if (best.length > 1) {
+    throw new GroveError('many_matches', `${best.length} worktrees match "${query}".`, { matches: best });
+  }
+  return best[0];
+}
+
+/** All worktrees (no query) or all matches in rank order (query). Never jumps. */
+export function listAll(env: Env, query: string | undefined, opts: SearchOptions = {}): FoundWorktree[] {
+  if (query) return findMatches(env, query, opts).map(plain);
+  const cfg = loadConfig(env.configPath);
+  const repos = opts.repo ? [addRepo(env, cfg, opts.repo)] : cfg.repos;
+  return repos
+    .filter((r) => existsSync(r))
+    .flatMap((repo) => listWorktrees(repo).map((w) => ({ path: w.path, branch: w.branch, repo })));
 }
