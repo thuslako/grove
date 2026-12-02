@@ -50,15 +50,15 @@ test('create_worktree: a failed setup step is an error result naming the step; w
 
 test('create_worktree: setup step output never reaches stdout (it would corrupt JSON-RPC)', async () => {
   const { w, a } = fixture();
-  grove(a, { run: ['echo STEP-OUT-MARKER', 'echo STEP-ERR-MARKER >&2'] });
+  grove(a, { run: ['echo OUT-$((40+2))', 'echo ERR-$((40+2)) >&2'] });
   const mcp = startMcp(w);
   const r = await call(mcp, 'create_worktree', { name: 'work-11', repo: a });
   assert.equal(r.result.structuredContent.steps.length, 2);
   await mcp.close();
   // The harness parses every stdout line as JSON, so a stray line would have thrown.
   assert.ok(mcp.lines.length >= 1);
-  assert.ok(!JSON.stringify(mcp.lines).includes('STEP-OUT-MARKER'));
-  assert.match(mcp.stderr(), /STEP-OUT-MARKER/);
+  assert.ok(!JSON.stringify(mcp.lines).includes('OUT-42'));
+  assert.match(mcp.stderr(), /OUT-42/);
 });
 
 test('create_worktree outside a repo without repo is an error result; bad params are -32602', async () => {
