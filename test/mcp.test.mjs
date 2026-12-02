@@ -8,7 +8,7 @@ import { fixture } from './harness.mjs';
 import { startMcp } from './mcp-harness.mjs';
 
 const DIST = join(dirname(fileURLToPath(import.meta.url)), '..', 'dist');
-const TOOLS = ['find_worktree', 'list_worktrees', 'main_checkout'];
+const TOOLS = ['find_worktree', 'list_worktrees', 'main_checkout', 'create_worktree', 'remove_worktree'];
 
 const call = (mcp, name, args) => mcp.modern('tools/call', { name, arguments: args });
 
