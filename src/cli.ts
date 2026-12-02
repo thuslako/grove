@@ -4,6 +4,7 @@ import { parseArgs } from 'node:util';
 import { configPath } from './core/config.js';
 import { GroveError } from './core/errors.js';
 import { basename } from 'node:path';
+import { createWorktree } from './core/create.js';
 import { findPath, listAll, scan, setup, FoundWorktree } from './core/grove.js';
 import { mainCheckout } from './core/root.js';
 import { initScript } from './shell.js';
@@ -16,6 +17,8 @@ const env = { configPath: configPath(), cwd: process.cwd() };
 interface Output {
   data: object;
   text: string;
+  /** Short note for stderr in text mode (stdout stays the path for the shell function). */
+  notice?: string;
 }
 
 function run(argv: string[]): Output {
@@ -24,7 +27,7 @@ function run(argv: string[]): Output {
     allowPositionals: true,
     options: {
       projects: { type: 'string' }, root: { type: 'string' }, json: { type: 'boolean' },
-      print: { type: 'boolean' }, repo: { type: 'string' },
+      print: { type: 'boolean' }, repo: { type: 'string' }, 'no-fetch': { type: 'boolean' },
     },
   });
   const [command, arg] = positionals;
@@ -44,6 +47,10 @@ function run(argv: string[]): Output {
     case 'ls': {
       const worktrees = listAll(env, arg, { repo: values.repo });
       return { data: { worktrees }, text: formatList(worktrees) };
+    }
+    case 'create': {
+      const r = createWorktree(env, arg, { repo: values.repo, fetch: !values['no-fetch'] });
+      return { data: r, text: r.path, notice: r.note };
     }
     case 'init':
       return { data: {}, text: initScript(arg) };
@@ -69,6 +76,7 @@ function formatList(list: FoundWorktree[]): string {
 const json = process.argv.includes('--json');
 try {
   const out = run(process.argv.slice(2));
+  if (out.notice && !json) console.error(`grove: ${out.notice}`);
   console.log(json ? JSON.stringify({ version: 1, ...out.data }) : out.text);
 } catch (e) {
   const err = e instanceof GroveError ? e : new GroveError('usage', (e as Error).message);

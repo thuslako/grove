@@ -3,7 +3,7 @@
 import { GroveError } from './core/errors.js';
 
 // Subcommands that never jump. Anything else is a query.
-const PASS_THROUGH = 'init|setup|scan|path|ls|rm|mcp|agent-help|help|create|-*|""';
+const PASS_THROUGH = 'init|setup|scan|path|ls|rm|mcp|agent-help|help|-*|""';
 
 export function initScript(shell: string | undefined): string {
   if (shell !== 'zsh' && shell !== 'bash') {
@@ -18,6 +18,9 @@ export function initScript(shell: string | undefined): string {
         case "$a" in --print|--json) command grove "$@"; return $? ;; esac
       done ;;
   esac
+  for a in "$@"; do
+    case "$a" in --json) command grove "$@"; return $? ;; esac
+  done
   out=$(command grove "$@") || return $?
   [ -n "$out" ] && cd -- "$out"
 }
