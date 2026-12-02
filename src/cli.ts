@@ -7,6 +7,7 @@ import { basename } from 'node:path';
 import { createWorktree } from './core/create.js';
 import { findPath, listAll, scan, setup, FoundWorktree } from './core/grove.js';
 import { removeWorktree } from './core/remove.js';
+import { setupRun } from './core/steps.js';
 import { mainCheckout } from './core/root.js';
 import { initScript } from './shell.js';
 import { askSetup, isPerson, pick, rcHint } from './person.js';
@@ -55,6 +56,10 @@ function run(argv: string[]): Output {
     case 'create': {
       const r = createWorktree(env, arg, { repo: values.repo, fetch: !values['no-fetch'] });
       return { data: r, text: r.path, notice: r.note };
+    }
+    case 'setup-run': {
+      const r = setupRun(env, arg, { repo: values.repo });
+      return { data: r, text: r.path };
     }
     case 'rm': {
       const r = removeWorktree(env, arg, {
