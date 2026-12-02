@@ -1,7 +1,8 @@
-// MCP tool table: thin wrappers over the core (findPath, listAll, mainCheckout). No search logic here.
-// ALL-45: add create_worktree and remove_worktree to `tools` below; nothing else needs to change.
+// MCP tool table: thin wrappers over the core (core functions). No search logic here.
+import { createWorktree } from './core/create.js';
 import { GroveError } from './core/errors.js';
 import { Env, FoundWorktree, findPath, listAll } from './core/grove.js';
+import { removeWorktree } from './core/remove.js';
 import { mainCheckout } from './core/root.js';
 
 /** Wrong argument shape. The server turns this into JSON-RPC error -32602. */
@@ -27,6 +28,13 @@ function str(args: Record<string, unknown>, key: string, required = false): stri
     return undefined;
   }
   if (typeof v !== 'string' || (required && !v)) throw new BadParams(`"${key}" must be a${required ? ' non-empty' : ''} string.`);
+  return v;
+}
+
+function bool(args: Record<string, unknown>, key: string): boolean | undefined {
+  const v = args[key];
+  if (v === undefined || v === null) return undefined;
+  if (typeof v !== 'boolean') throw new BadParams(`"${key}" must be a boolean.`);
   return v;
 }
 
@@ -93,6 +101,51 @@ export const tools: Tool[] = [
     run(env, args) {
       const from = str(args, 'path') ?? str(args, 'repo') ?? env.cwd;
       return ok(mainCheckout(env, from));
+    },
+  },
+  {
+    name: 'create_worktree',
+    description:
+      'Make a worktree for a ticket or branch name (same as grove create), or return the one that already exists. ' +
+      'Runs the repo setup steps (copy, run) for a new worktree. Returns path, branch, repo, created (false if it existed) and steps. ' +
+      'A failed setup step is an error result with code step_failed; the worktree is kept.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        name: { type: 'string', description: 'Ticket key or branch name, like work-234.' },
+        repo: { type: 'string', description: 'A path inside the repo. Default: the server folder.' },
+        no_fetch: { type: 'boolean', description: 'Skip git fetch first.' },
+      },
+      required: ['name'],
+      additionalProperties: false,
+    },
+    run(env, args) {
+      const name = str(args, 'name', true)!;
+      const noFetch = bool(args, 'no_fetch');
+      return ok({ ...createWorktree(env, name, { repo: str(args, 'repo'), fetch: !noFetch }) });
+    },
+  },
+  {
+    name: 'remove_worktree',
+    description:
+      'Remove one worktree that matches a query (same rules as grove rm). Refuses a main checkout, and a worktree with ' +
+      'uncommitted changes unless force is true. delete_branch deletes the branch only if it is merged. ' +
+      'Several matches or none: error result.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        query: { type: 'string', description: 'Text to match.' },
+        repo: repoProp,
+        force: { type: 'boolean', description: 'Remove even with uncommitted changes.' },
+        delete_branch: { type: 'boolean', description: 'Also delete the branch if merged.' },
+      },
+      required: ['query'],
+      additionalProperties: false,
+    },
+    async run(env, args) {
+      const query = str(args, 'query', true)!;
+      const opts = { repo: str(args, 'repo'), force: bool(args, 'force'), deleteBranch: bool(args, 'delete_branch') };
+      return ok({ ...(await removeWorktree(env, query, opts)) });
     },
   },
 ];
