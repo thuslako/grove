@@ -117,9 +117,9 @@ export interface SetupRunResult {
 }
 
 /** Rerun the setup steps on an existing worktree found by `query`. Never on a main checkout. */
-export function setupRun(env: Env, query: string | undefined, opts: { repo?: string } = {}): SetupRunResult {
+export async function setupRun(env: Env, query: string | undefined, opts: { repo?: string } = {}): Promise<SetupRunResult> {
   if (!query) throw new GroveError('usage', 'Usage: grove setup-run <query> [--repo <path>]');
-  const found = findPath(env, query, opts);
+  const found = await findPath(env, query, opts);
   if (found.path === found.repo) {
     throw new GroveError('main_checkout', `${found.path} is a main checkout. Setup steps run only in other worktrees.`);
   }

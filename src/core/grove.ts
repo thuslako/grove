@@ -2,7 +2,7 @@ import { basename, dirname, resolve } from 'node:path';
 import { Config, loadConfig, saveConfig } from './config.js';
 import { GroveError } from './errors.js';
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
-import { listWorktrees } from './git.js';
+import { listWorktrees, listWorktreesAsync, Worktree } from './git.js';
 import { rankWorktree } from './match.js';
 import { findRepos, realFolder } from './repos.js';
 
@@ -116,41 +116,52 @@ function ticketPrefix(cfg: Config, repo: string): string | undefined {
   }
 }
 
-function matchesIn(cfg: Config, repos: string[], query: string): Hit[] {
+function rankHits(cfg: Config, repo: string, trees: Worktree[], query: string): Hit[] {
+  const prefix = ticketPrefix(cfg, repo);
+  const q = prefix && /^\d+$/.test(query) ? `${prefix}-${query}` : query;
   const hits: Hit[] = [];
-  for (const repo of repos) {
-    if (!existsSync(repo)) continue;
-    const prefix = ticketPrefix(cfg, repo);
-    const q = prefix && /^\d+$/.test(query) ? `${prefix}-${query}` : query;
-    for (const w of listWorktrees(repo)) {
-      const names = w.branch ? [w.branch, basename(w.path)] : [basename(w.path)];
-      const rank = rankWorktree(names, q);
-      if (rank !== null) hits.push({ path: w.path, branch: w.branch, repo, rank });
-    }
+  for (const w of trees) {
+    const names = w.branch ? [w.branch, basename(w.path)] : [basename(w.path)];
+    const rank = rankWorktree(names, q);
+    if (rank !== null) hits.push({ path: w.path, branch: w.branch, repo, rank });
   }
-  return hits.sort((a, b) => a.rank - b.rank);
+  return hits;
+}
+
+/** One `git worktree list` per repo, all in parallel. */
+async function matchesIn(cfg: Config, repos: string[], query: string): Promise<Hit[]> {
+  const live = repos.filter((r) => existsSync(r));
+  const lists = await Promise.all(live.map((r) => listWorktreesAsync(r)));
+  return live.flatMap((r, i) => rankHits(cfg, r, lists[i], query)).sort((a, b) => a.rank - b.rank);
 }
 
 /** Search order: `--repo` only; else the current repo, then all known repos; outside a repo, all. */
-function search(env: Env, cfg: Config, query: string, only?: string): Hit[] {
+async function search(env: Env, cfg: Config, query: string, only?: string): Promise<Hit[]> {
   if (only) return matchesIn(cfg, [only], query);
-  const current = mainCheckoutOf(env.cwd);
-  if (current && cfg.repos.includes(current)) {
-    const here = matchesIn(cfg, [current], query);
+  // One git call for the current repo: its list also names the main checkout.
+  let trees: Worktree[] | undefined;
+  try {
+    trees = await listWorktreesAsync(env.cwd);
+  } catch {
+    /* outside a repo */
+  }
+  const current = trees && realOrSame(trees[0].path);
+  if (trees && current && cfg.repos.includes(current)) {
+    const here = rankHits(cfg, current, trees, query).sort((a, b) => a.rank - b.rank);
     if (here.length) return here;
   }
   return matchesIn(cfg, cfg.repos, query);
 }
 
 /** Matches in rank order. No match: one rescan, then a `no_match` error. */
-function findMatches(env: Env, query: string, opts: SearchOptions): Hit[] {
+async function findMatches(env: Env, query: string, opts: SearchOptions): Promise<Hit[]> {
   let cfg = loadConfig(env.configPath);
   const only = opts.repo ? addRepo(env, cfg, opts.repo) : undefined;
-  let hits = search(env, cfg, query, only);
+  let hits = await search(env, cfg, query, only);
   if (!hits.length) {
     scan(env);
     cfg = loadConfig(env.configPath);
-    hits = search(env, cfg, query, only);
+    hits = await search(env, cfg, query, only);
   }
   if (!hits.length) throw new GroveError('no_match', `No worktree matches "${query}".`);
   return hits;
@@ -159,9 +170,9 @@ function findMatches(env: Env, query: string, opts: SearchOptions): Hit[] {
 const plain = ({ path, branch, repo }: Hit): FoundWorktree => ({ path, branch, repo });
 
 /** The one best match for `query`. A tie on the best rank is `many_matches`. */
-export function findPath(env: Env, query: string | undefined, opts: SearchOptions = {}): FoundWorktree {
+export async function findPath(env: Env, query: string | undefined, opts: SearchOptions = {}): Promise<FoundWorktree> {
   if (!query) throw new GroveError('usage', 'grove path needs a query.');
-  const hits = findMatches(env, query, opts);
+  const hits = await findMatches(env, query, opts);
   const best = hits.filter((h) => h.rank === hits[0].rank).map(plain);
   if (best.length > 1) {
     throw new GroveError('many_matches', `${best.length} worktrees match "${query}".`, { matches: best });
@@ -170,11 +181,11 @@ export function findPath(env: Env, query: string | undefined, opts: SearchOption
 }
 
 /** All worktrees (no query) or all matches in rank order (query). Never jumps. */
-export function listAll(env: Env, query: string | undefined, opts: SearchOptions = {}): FoundWorktree[] {
-  if (query) return findMatches(env, query, opts).map(plain);
+export async function listAll(env: Env, query: string | undefined, opts: SearchOptions = {}): Promise<FoundWorktree[]> {
+  if (query) return (await findMatches(env, query, opts)).map(plain);
   const cfg = loadConfig(env.configPath);
   const repos = opts.repo ? [addRepo(env, cfg, opts.repo)] : cfg.repos;
-  return repos
-    .filter((r) => existsSync(r))
-    .flatMap((repo) => listWorktrees(repo).map((w) => ({ path: w.path, branch: w.branch, repo })));
+  const live = repos.filter((r) => existsSync(r));
+  const lists = await Promise.all(live.map((r) => listWorktreesAsync(r)));
+  return live.flatMap((repo, i) => lists[i].map((w) => ({ path: w.path, branch: w.branch, repo })));
 }
