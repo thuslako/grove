@@ -76,3 +76,12 @@ test('path without a query exits 1', () => {
   const { w } = fixture();
   assert.equal(w.run(['path']).code, 1);
 });
+
+test('path finds a worktree of the current repo even when the repo is not in the config', () => {
+  const { w } = fixture();
+  const solo = w.makeRepo('solo', join(w.base, 'elsewhere'));
+  const p = w.addWorktree(solo, 'solo-77', join(w.root, 'solo', 'solo-77'));
+  const r = w.run(['path', 'solo-77'], { cwd: solo });
+  assert.equal(r.code, 0, r.stderr);
+  assert.equal(r.stdout, p + '\n');
+});

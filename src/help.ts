@@ -1,21 +1,7 @@
-// Text for `grove agent-help` and `grove <command> --help`. One table feeds both
+// Text for `grove agent-help` and `grove <command> --help`. One table (commands.ts) feeds both
 // the text and the JSON form, so they cannot drift.
-
-interface Command { name: string; usage: string; summary: string }
-
-export const COMMANDS: Command[] = [
-  { name: 'path', usage: 'grove path <query> [--repo <path>]', summary: 'Print only the path of the matching worktree. Does not jump.' },
-  { name: 'ls', usage: 'grove ls [query] [--repo <path>]', summary: 'List worktrees: repo, branch, path.' },
-  { name: 'create', usage: 'grove create <name> [--repo <path>] [--no-fetch]', summary: 'Make a worktree and run the repo setup steps. Prints its path. Reuses an existing worktree for the branch.' },
-  { name: 'setup-run', usage: 'grove setup-run <query> [--repo <path>]', summary: 'Run the setup steps again in an existing worktree.' },
-  { name: 'rm', usage: 'grove rm <query> [--repo <path>] [--force] [--delete-branch]', summary: 'Remove a worktree. Refuses a main checkout and uncommitted changes unless --force. Keeps the branch unless --delete-branch (merged only).' },
-  { name: 'root', usage: 'grove root [--print]', summary: 'Print the path of the main checkout, or the projects folder outside a repo.' },
-  { name: 'scan', usage: 'grove scan', summary: 'Find repos cloned since setup.' },
-  { name: 'setup', usage: 'grove setup --projects <dir> --root <dir>', summary: 'Save the projects folder and grove root. Pass both flags: without a TTY it never asks.' },
-  { name: 'init', usage: 'grove init zsh|bash', summary: 'Print the shell function that makes a bare `grove <query>` jump. For people.' },
-  { name: 'mcp', usage: 'grove mcp', summary: 'Run an MCP server on stdio. An option for agents that prefer tools over a shell.' },
-  { name: 'agent-help', usage: 'grove agent-help [--json]', summary: 'Print this help.' },
-];
+import { COMMANDS } from './commands.js';
+import { ERROR_CODES } from './core/errors.js';
 
 export const EXIT_CODES = [
   { code: 0, meaning: 'success' },
@@ -26,16 +12,33 @@ export const EXIT_CODES = [
 
 const PATTERN = 'cd "$(grove path <query>)"';
 
+const WT = { path: '...', branch: '...', repo: '...' };
+const COPY_STEP = { type: 'copy', pattern: '.env*', ok: true, files: ['.env'] };
+const RUN_STEP = { type: 'run', command: 'npm install', ok: true, exitCode: 0 };
+
+/** Example values, one per documented result. A test compares their keys with live output. */
+export const SHAPES = {
+  path: { version: 1, ...WT },
+  ls: { version: 1, worktrees: [{ ...WT, branch: null }] },
+  create: { version: 1, ...WT, created: true, steps: [COPY_STEP, RUN_STEP] },
+  createExisting: { version: 1, ...WT, created: false, steps: [], note: 'Branch ... already has a worktree.' },
+  setupRun: { version: 1, ...WT, steps: [COPY_STEP, RUN_STEP] },
+  rm: { version: 1, removed: WT, branchDeleted: false, note: 'Branch ... kept: not merged into main.' },
+  root: { version: 1, path: '...', inRepo: true },
+  scan: { version: 1, repos: ['...'] },
+  setup: { version: 1, configPath: '...', projectsFolder: '...', groveRoot: '...', repos: ['...'], warnings: [] },
+  init: { version: 1, script: '...' },
+  error: { version: 1, code: 'no_match', message: '...' },
+  manyMatches: { version: 1, code: 'many_matches', message: '...', matches: [WT] },
+  mcpFindWorktree: { version: 1, worktree: WT },
+};
+
 const JSON_SHAPES = {
   rule: 'Every --json result is one object with "version": 1. Errors are JSON too, on stdout, with "code" and "message".',
-  path: '{"version":1,"path":"...","branch":"...","repo":"..."}',
-  ls: '{"version":1,"worktrees":[{"path":"...","branch":"..."|null,"repo":"..."}]}',
-  create: '{"version":1,"path":"...","branch":"...","repo":"...","created":true,"steps":[...]}',
-  rm: '{"version":1,"removed":{"path":"...","branch":"...","repo":"..."},"branchDeleted":false,"note":"..."}',
-  root: '{"version":1,"path":"...","inRepo":true}',
-  error: '{"version":1,"code":"no_match","message":"..."}',
-  errorCodes: ['no_match', 'many_matches', 'dirty', 'main_checkout', 'step_failed', 'usage', 'no_config', 'bad_config', 'not_a_folder', 'git_failed', 'cancelled'],
-  manyMatches: 'Exit 2 adds "matches": [{path, branch, repo}].',
+  shapes: SHAPES,
+  errorCodes: [...ERROR_CODES],
+  manyMatches: 'Exit 2 is code many_matches and adds "matches": a list of {path, branch, repo}.',
+  note: 'rm: with --delete-branch, a kept branch is still success: branchDeleted is false and note says why. create: note is set only when the worktree already existed. MCP: find_worktree nests the worktree under "worktree"; the CLI path result is flat. Other MCP tools return the CLI shapes.',
 };
 
 const NOTES = [
@@ -60,7 +63,7 @@ export function agentHelpText(): string {
   return [
     'grove: find, make and remove git worktrees across many repos.',
     '',
-    'Move into a worktree:',
+    'Jump to a worktree:',
     `  ${PATTERN}`,
     '',
     'Commands (add --json for machine output):',
@@ -71,14 +74,10 @@ export function agentHelpText(): string {
     '',
     'JSON:',
     `  ${JSON_SHAPES.rule}`,
-    `  path:   ${JSON_SHAPES.path}`,
-    `  ls:     ${JSON_SHAPES.ls}`,
-    `  create: ${JSON_SHAPES.create}`,
-    `  rm:     ${JSON_SHAPES.rm}`,
-    `  root:   ${JSON_SHAPES.root}`,
-    `  error:  ${JSON_SHAPES.error}`,
+    ...Object.entries(SHAPES).map(([name, shape]) => `  ${name}: ${JSON.stringify(shape)}`),
     `  error codes: ${JSON_SHAPES.errorCodes.join(', ')}`,
     `  ${JSON_SHAPES.manyMatches}`,
+    `  ${JSON_SHAPES.note}`,
     '',
     'Notes:',
     ...NOTES.map((n) => `  ${n}`),

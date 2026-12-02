@@ -132,3 +132,16 @@ test('remove_worktree: many matches and no match are error results; missing quer
   assert.equal((await call(mcp, 'remove_worktree', {})).error.code, -32602);
   await mcp.close();
 });
+
+test('create_worktree: a ping during a slow setup step is answered before the step ends', async () => {
+  const { w, a } = fixture();
+  grove(a, { run: ['sleep 2'] });
+  const mcp = startMcp(w);
+  const create = call(mcp, 'create_worktree', { name: 'work-12', repo: a, no_fetch: true });
+  await new Promise((r) => setTimeout(r, 300)); // let the server reach the slow step
+  const ping = await mcp.modern('ping');
+  assert.deepEqual(ping.result, {});
+  assert.ok(!mcp.lines.some((m) => m.result?.structuredContent), 'create must still be running');
+  assert.equal((await create).result.structuredContent.created, true);
+  await mcp.close();
+});

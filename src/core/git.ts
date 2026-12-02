@@ -1,4 +1,5 @@
-import { execFile, execFileSync } from 'node:child_process';
+// The one place that runs git. Always async, so no caller blocks the event loop (MCP stays responsive).
+import { execFile } from 'node:child_process';
 import { GroveError } from './errors.js';
 
 export interface Worktree {
@@ -7,7 +8,25 @@ export interface Worktree {
   branch: string | null;
 }
 
-const ARGS = (repo: string) => ['-C', repo, 'worktree', 'list', '--porcelain'];
+/** Run git in `cwd`; resolves to trimmed stdout. A failure is a `git_failed` GroveError with git's own text. */
+export function git(cwd: string, args: string[]): Promise<string> {
+  return new Promise((ok, fail) => {
+    execFile('git', ['-C', cwd, ...args], { encoding: 'utf8' }, (e, out, err) => {
+      if (!e) return ok(out.trim());
+      fail(new GroveError('git_failed', `git ${args.join(' ')} failed in ${cwd}: ${(err || e.message).trim()}`));
+    });
+  });
+}
+
+/** True when git exits 0. */
+export async function gitOk(cwd: string, args: string[]): Promise<boolean> {
+  try {
+    await git(cwd, args);
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 function parse(out: string): Worktree[] {
   return out
@@ -21,24 +40,7 @@ function parse(out: string): Worktree[] {
     });
 }
 
-const failed = (repo: string, e: Error) =>
-  new GroveError('git_failed', `git worktree list failed in ${repo}: ${e.message}`);
-
-/** Ask git for a repo's worktrees (ADR 0001). The first entry is the main checkout. */
-export function listWorktrees(repo: string): Worktree[] {
-  try {
-    return parse(execFileSync('git', ARGS(repo), { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }));
-  } catch (e) {
-    throw failed(repo, e as Error);
-  }
-}
-
-/** Same as `listWorktrees`, without blocking: callers can run many in parallel. */
-export function listWorktreesAsync(repo: string): Promise<Worktree[]> {
-  return new Promise((ok, fail) => {
-    execFile('git', ARGS(repo), { encoding: 'utf8' }, (e, out) => {
-      if (e) return fail(failed(repo, e));
-      ok(parse(out));
-    });
-  });
+/** Ask git for a repo's worktrees (ADR 0001). The first entry is the main checkout. Callers can run many in parallel. */
+export async function listWorktrees(repo: string): Promise<Worktree[]> {
+  return parse(await git(repo, ['worktree', 'list', '--porcelain']));
 }
