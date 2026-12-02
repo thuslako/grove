@@ -61,7 +61,7 @@ async function run(argv: string[]): Promise<Output> {
       return { data: r, text: r.path, notice: r.note };
     }
     case 'setup-run': {
-      const r = setupRun(env, arg, { repo: values.repo });
+      const r = await setupRun(env, arg, { repo: values.repo });
       return { data: r, text: r.path };
     }
     case 'rm': {
