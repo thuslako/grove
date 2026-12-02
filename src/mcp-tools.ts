@@ -57,9 +57,9 @@ export const tools: Tool[] = [
       required: ['query'],
       additionalProperties: false,
     },
-    run(env, args) {
+    async run(env, args) {
       const query = str(args, 'query', true)!;
-      return ok({ worktree: findPath(env, query, { repo: str(args, 'repo') }) });
+      return ok({ worktree: await findPath(env, query, { repo: str(args, 'repo') }) });
     },
   },
   {
@@ -72,8 +72,8 @@ export const tools: Tool[] = [
       properties: { query: { type: 'string', description: 'Text to match. Omit to list all.' }, repo: repoProp },
       additionalProperties: false,
     },
-    run(env, args) {
-      const worktrees: FoundWorktree[] = listAll(env, str(args, 'query'), { repo: str(args, 'repo') });
+    async run(env, args) {
+      const worktrees: FoundWorktree[] = await listAll(env, str(args, 'query'), { repo: str(args, 'repo') });
       return ok({ worktrees });
     },
   },
