@@ -1,0 +1,134 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fixture } from './harness.mjs';
+import { startMcp } from './mcp-harness.mjs';
+
+const call = (mcp, name, args) => mcp.modern('tools/call', { name, arguments: args });
+const grove = (repo, settings) => writeFileSync(join(repo, '.grove.json'), JSON.stringify(settings));
+
+test('tools/list includes create_worktree and remove_worktree', async () => {
+  const { w } = fixture();
+  const mcp = startMcp(w);
+  const r = await mcp.modern('tools/list');
+  const names = r.result.tools.map((t) => t.name);
+  assert.ok(names.includes('create_worktree') && names.includes('remove_worktree'));
+  await mcp.close();
+});
+
+test('create_worktree makes a worktree for a ticket and says it was made', async () => {
+  const { w, a } = fixture();
+  const mcp = startMcp(w);
+  const r = await call(mcp, 'create_worktree', { name: 'work-9', repo: a, no_fetch: true });
+  const s = r.result.structuredContent;
+  assert.equal(r.result.isError, undefined);
+  assert.equal(s.version, 1);
+  assert.equal(s.path, join(w.root, 'alpha', 'work-9'));
+  assert.equal(s.branch, 'work-9');
+  assert.equal(s.repo, a);
+  assert.equal(s.created, true);
+  assert.ok(existsSync(s.path));
+  const again = await call(mcp, 'create_worktree', { name: 'work-9', repo: a });
+  assert.equal(again.result.structuredContent.created, false);
+  assert.equal(again.result.structuredContent.path, s.path);
+  await mcp.close();
+});
+
+test('create_worktree: a failed setup step is an error result naming the step; worktree kept', async () => {
+  const { w, a } = fixture();
+  grove(a, { run: ['exit 3'] });
+  const mcp = startMcp(w);
+  const r = await call(mcp, 'create_worktree', { name: 'work-10', repo: a });
+  assert.equal(r.result.isError, true);
+  assert.equal(r.result.structuredContent.code, 'step_failed');
+  assert.match(r.result.structuredContent.message, /exit 3/);
+  assert.deepEqual(r.result.structuredContent.steps, [{ type: 'run', command: 'exit 3', ok: false, exitCode: 3 }]);
+  assert.ok(existsSync(join(w.root, 'alpha', 'work-10')));
+  await mcp.close();
+});
+
+test('create_worktree: setup step output never reaches stdout (it would corrupt JSON-RPC)', async () => {
+  const { w, a } = fixture();
+  grove(a, { run: ['echo STEP-OUT-MARKER', 'echo STEP-ERR-MARKER >&2'] });
+  const mcp = startMcp(w);
+  const r = await call(mcp, 'create_worktree', { name: 'work-11', repo: a });
+  assert.equal(r.result.structuredContent.steps.length, 2);
+  await mcp.close();
+  // The harness parses every stdout line as JSON, so a stray line would have thrown.
+  assert.ok(mcp.lines.length >= 1);
+  assert.ok(!JSON.stringify(mcp.lines).includes('STEP-OUT-MARKER'));
+  assert.match(mcp.stderr(), /STEP-OUT-MARKER/);
+});
+
+test('create_worktree outside a repo without repo is an error result; bad params are -32602', async () => {
+  const { w } = fixture();
+  const mcp = startMcp(w);
+  const r = await call(mcp, 'create_worktree', { name: 'x' });
+  assert.equal(r.result.isError, true);
+  assert.equal(r.result.structuredContent.code, 'usage');
+  assert.equal((await call(mcp, 'create_worktree', {})).error.code, -32602);
+  assert.equal((await call(mcp, 'create_worktree', { name: 'x', no_fetch: 'yes' })).error.code, -32602);
+  await mcp.close();
+});
+
+test('remove_worktree removes a clean worktree and can delete a merged branch', async () => {
+  const { w, wt } = fixture({ x: ['a', 'work-5'] });
+  const mcp = startMcp(w);
+  const r = await call(mcp, 'remove_worktree', { query: 'work-5', delete_branch: true });
+  const s = r.result.structuredContent;
+  assert.equal(r.result.isError, undefined);
+  assert.equal(s.removed.path, wt.x);
+  assert.equal(s.branchDeleted, true);
+  assert.ok(!existsSync(wt.x));
+  await mcp.close();
+});
+
+test('remove_worktree refuses a dirty worktree unless force', async () => {
+  const { w, wt } = fixture({ x: ['a', 'work-6'] });
+  writeFileSync(join(wt.x, 'dirty.txt'), 'x');
+  const mcp = startMcp(w);
+  const r = await call(mcp, 'remove_worktree', { query: 'work-6' });
+  assert.equal(r.result.isError, true);
+  assert.equal(r.result.structuredContent.code, 'dirty');
+  assert.ok(existsSync(wt.x));
+  const f = await call(mcp, 'remove_worktree', { query: 'work-6', force: true });
+  assert.equal(f.result.isError, undefined);
+  assert.ok(!existsSync(wt.x));
+  await mcp.close();
+});
+
+test('remove_worktree keeps an unmerged branch and says why', async () => {
+  const { w, wt } = fixture({ x: ['a', 'work-7'] });
+  writeFileSync(join(wt.x, 'f.txt'), 'x');
+  w.git(wt.x, 'add', '.');
+  w.git(wt.x, 'commit', '-q', '-m', 'work');
+  const mcp = startMcp(w);
+  const r = await call(mcp, 'remove_worktree', { query: 'work-7', delete_branch: true });
+  assert.equal(r.result.structuredContent.branchDeleted, false);
+  assert.match(r.result.structuredContent.note, /not merged/);
+  await mcp.close();
+});
+
+test('remove_worktree never removes a main checkout', async () => {
+  const { w, a } = fixture();
+  const mcp = startMcp(w);
+  const r = await call(mcp, 'remove_worktree', { query: 'alpha', force: true });
+  assert.equal(r.result.isError, true);
+  assert.equal(r.result.structuredContent.code, 'main_checkout');
+  assert.ok(existsSync(a));
+  await mcp.close();
+});
+
+test('remove_worktree: many matches and no match are error results; missing query is -32602', async () => {
+  const { w, wt } = fixture({ x: ['a', 'work-8-one'], y: ['b', 'work-8-two'] });
+  const mcp = startMcp(w);
+  const many = await call(mcp, 'remove_worktree', { query: 'work-8' });
+  assert.equal(many.result.isError, true);
+  assert.equal(many.result.structuredContent.code, 'many_matches');
+  assert.ok(existsSync(wt.x) && existsSync(wt.y));
+  const none = await call(mcp, 'remove_worktree', { query: 'zzz-nope' });
+  assert.equal(none.result.structuredContent.code, 'no_match');
+  assert.equal((await call(mcp, 'remove_worktree', {})).error.code, -32602);
+  await mcp.close();
+});
