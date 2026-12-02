@@ -4,7 +4,7 @@ import { readSync } from 'node:fs';
 const LEAF = '\x1b[32m';
 const WOOD = '\x1b[33m';
 const OFF = '\x1b[0m';
-const FRAME_MS = 90;
+const FRAME_MS = 60;
 const HEIGHT = 6;
 
 // Four growth frames, 6 lines each. The last one is the spec frame.
