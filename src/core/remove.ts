@@ -43,9 +43,9 @@ function defaultBranch(repo: string): string | undefined {
   return listWorktrees(repo)[0].branch ?? undefined;
 }
 
-export function removeWorktree(env: Env, query: string | undefined, opts: RemoveOptions = {}): RemoveResult {
+export async function removeWorktree(env: Env, query: string | undefined, opts: RemoveOptions = {}): Promise<RemoveResult> {
   if (!query) throw new GroveError('usage', 'grove rm needs a query.');
-  const found = findPath(env, query, { repo: opts.repo });
+  const found = await findPath(env, query, { repo: opts.repo });
   const { path, branch, repo } = found;
   if (listWorktrees(repo)[0].path === path) {
     throw new GroveError('main_checkout', `${path} is a main checkout. grove never removes it.`);

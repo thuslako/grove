@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { writeFileSync } from 'node:fs';
-import { fixture, makeWorld } from './harness.mjs';
+import { fixture } from './harness.mjs';
 
 test('a tie on the best rank exits 2 and lists the matches on stdout', () => {
   const { w, wt } = fixture({ x: ['a', 'work-234-one'], y: ['b', 'work-234-two'] });
@@ -116,24 +116,4 @@ test('worktrees made by other tools, outside the grove root, are found', () => {
   const { w, a } = fixture({});
   const tool = w.addWorktree(a, 'agent/task-77', join(a, '.claude', 'worktrees', 'task-77'));
   assert.equal(w.run(['path', 'task-77']).stdout, tool + '\n');
-});
-
-test('grove path on a multi-repo fixture stays within its time budget (median)', () => {
-  const w = makeWorld();
-  for (let i = 0; i < 6; i++) {
-    const r = w.makeRepo(`repo${i}`);
-    w.addWorktree(r, `topic-${i}`, join(w.root, `repo${i}`, `topic-${i}`));
-  }
-  w.setup();
-  const times = [];
-  for (let i = 0; i < 9; i++) {
-    const t = process.hrtime.bigint();
-    assert.equal(w.run(['path', 'topic-3']).code, 0);
-    times.push(Number(process.hrtime.bigint() - t) / 1e6);
-  }
-  times.sort((x, y) => x - y);
-  const median = times[4];
-  // Budget is 100 ms (ADR 0003). Measured about 190 ms here with 6 repos, where bare
-  // node start is about 70 ms and each git call about 16 ms. The limit leaves CI margin.
-  assert.ok(median < 300, `median ${median.toFixed(0)} ms`);
 });

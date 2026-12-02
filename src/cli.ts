@@ -25,7 +25,7 @@ interface Output {
   notice?: string;
 }
 
-function run(argv: string[]): Output {
+async function run(argv: string[]): Promise<Output> {
   const { values, positionals } = parseArgs({
     args: argv,
     allowPositionals: true,
@@ -49,11 +49,11 @@ function run(argv: string[]): Output {
       return { data: r, text: `Found ${r.repos.length} repos` };
     }
     case 'path': {
-      const r = findPath(env, arg, { repo: values.repo });
+      const r = await findPath(env, arg, { repo: values.repo });
       return { data: r, text: r.path };
     }
     case 'ls': {
-      const worktrees = listAll(env, arg, { repo: values.repo });
+      const worktrees = await listAll(env, arg, { repo: values.repo });
       return { data: { worktrees }, text: formatList(worktrees) };
     }
     case 'create': {
@@ -61,11 +61,11 @@ function run(argv: string[]): Output {
       return { data: r, text: r.path, notice: r.note };
     }
     case 'setup-run': {
-      const r = setupRun(env, arg, { repo: values.repo });
+      const r = await setupRun(env, arg, { repo: values.repo });
       return { data: r, text: r.path };
     }
     case 'rm': {
-      const r = removeWorktree(env, arg, {
+      const r = await removeWorktree(env, arg, {
         repo: values.repo, force: values.force, deleteBranch: values['delete-branch'],
       });
       const text = [`Removed ${r.removed.path}`, r.branchDeleted ? `Deleted branch ${r.removed.branch}` : r.note]
@@ -84,13 +84,13 @@ function run(argv: string[]): Output {
       // Person mode picks from a list; agent mode lists (no query) or exits 2.
       const person = isPerson(Boolean(values.json));
       if (!command) {
-        const worktrees = listAll(env, undefined, { repo: values.repo });
+        const worktrees = await listAll(env, undefined, { repo: values.repo });
         if (!person) return { data: { worktrees }, text: formatList(worktrees) };
         const r = worktrees.length === 1 ? worktrees[0] : pick(worktrees);
         return { data: r, text: r.path };
       }
       try {
-        const r = findPath(env, command, { repo: values.repo });
+        const r = await findPath(env, command, { repo: values.repo });
         return { data: r, text: r.path };
       } catch (e) {
         if (!person || !(e instanceof GroveError) || e.code !== 'many_matches') throw e;
@@ -106,10 +106,10 @@ function formatList(list: FoundWorktree[]): string {
   return list.map((w) => [basename(w.repo), w.branch ?? '(detached)', w.path].join('\t')).join('\n');
 }
 
-function cliMain(): void {
+async function cliMain(): Promise<void> {
   const json = process.argv.includes('--json');
   try {
-    const out = run(process.argv.slice(2));
+    const out = await run(process.argv.slice(2));
     if (out.notice && !json) console.error(`grove: ${out.notice}`);
     console.log(json ? JSON.stringify({ version: 1, ...out.data }) : out.text);
   } catch (e) {
@@ -129,5 +129,5 @@ if (process.argv[2] === 'mcp') {
   const { serve } = await import('./mcp.js');
   await serve(env);
 } else {
-  cliMain();
+  await cliMain();
 }

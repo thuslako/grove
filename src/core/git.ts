@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import { GroveError } from './errors.js';
 
 export interface Worktree {
@@ -7,17 +7,9 @@ export interface Worktree {
   branch: string | null;
 }
 
-/** Ask git for a repo's worktrees (ADR 0001). The first entry is the main checkout. */
-export function listWorktrees(repo: string): Worktree[] {
-  let out: string;
-  try {
-    out = execFileSync('git', ['-C', repo, 'worktree', 'list', '--porcelain'], {
-      encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'pipe'],
-    });
-  } catch (e) {
-    throw new GroveError('git_failed', `git worktree list failed in ${repo}: ${(e as Error).message}`);
-  }
+const ARGS = (repo: string) => ['-C', repo, 'worktree', 'list', '--porcelain'];
+
+function parse(out: string): Worktree[] {
   return out
     .split('\n\n')
     .filter((block) => block.trim())
@@ -27,4 +19,26 @@ export function listWorktrees(repo: string): Worktree[] {
       const ref = lines.find((l) => l.startsWith('branch '))?.slice('branch '.length) ?? null;
       return { path, branch: ref ? ref.replace(/^refs\/heads\//, '') : null };
     });
+}
+
+const failed = (repo: string, e: Error) =>
+  new GroveError('git_failed', `git worktree list failed in ${repo}: ${e.message}`);
+
+/** Ask git for a repo's worktrees (ADR 0001). The first entry is the main checkout. */
+export function listWorktrees(repo: string): Worktree[] {
+  try {
+    return parse(execFileSync('git', ARGS(repo), { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }));
+  } catch (e) {
+    throw failed(repo, e as Error);
+  }
+}
+
+/** Same as `listWorktrees`, without blocking: callers can run many in parallel. */
+export function listWorktreesAsync(repo: string): Promise<Worktree[]> {
+  return new Promise((ok, fail) => {
+    execFile('git', ARGS(repo), { encoding: 'utf8' }, (e, out) => {
+      if (e) return fail(failed(repo, e));
+      ok(parse(out));
+    });
+  });
 }

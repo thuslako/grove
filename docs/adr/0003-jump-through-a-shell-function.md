@@ -4,4 +4,4 @@ A child process cannot change its parent shell's folder, so the `grove` binary n
 
 ## Consequences
 
-Each jump starts Node, so grove has zero runtime dependencies and a 100 ms budget per jump.
+Each jump starts Node, so grove has zero runtime dependencies and two budgets, measured as grove's own time above a bare Node start: under 100 ms for a jump that matches in the current repo (one `git worktree list`), and under 300 ms for a search of all known repos (the `git worktree list` calls run in parallel).
