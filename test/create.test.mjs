@@ -143,6 +143,12 @@ for (const sh of ['zsh', 'bash']) {
     assert.equal(r.code, 0, r.stderr);
     assert.equal(r.stdout, join(w.root, 'alpha', 'work-8') + '\n');
   });
+  t(`${sh}: create still jumps in person mode (forced TTY)`, () => {
+    const { w, a } = fixture();
+    const r = runShell(w, sh, `eval "$(grove init ${sh})"; export GROVE_FORCE_TTY=1; cd "${a}"; grove create work-9; pwd`);
+    assert.equal(r.code, 0, r.stderr);
+    assert.equal(r.stdout, join(w.root, 'alpha', 'work-9') + '\n');
+  });
   t(`${sh}: create --json does not jump`, () => {
     const { w, a } = fixture();
     const r = runShell(w, sh, `eval "$(grove init ${sh})"; cd "${a}"; grove create work-8 --json; pwd`);

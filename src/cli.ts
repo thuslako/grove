@@ -10,6 +10,7 @@ import { removeWorktree } from './core/remove.js';
 import { setupRun } from './core/steps.js';
 import { mainCheckout } from './core/root.js';
 import { initScript } from './shell.js';
+import { askSetup, isPerson, pick, rcHint } from './person.js';
 
 // Exit codes: 0 success, 1 error, 2 many matches, 3 no match.
 const EXIT: Record<string, number> = { many_matches: 2, no_match: 3 };
@@ -36,8 +37,9 @@ function run(argv: string[]): Output {
   const [command, arg] = positionals;
   switch (command) {
     case 'setup': {
-      const r = setup(env, values);
-      return { data: r, text: `Saved config to ${r.configPath}\nFound ${r.repos.length} repos` };
+      const r = setup(env, isPerson(Boolean(values.json)) ? askSetup(values) : values);
+      if (!values.json) for (const w of r.warnings) console.error(`grove: warning: ${w}`);
+      return { data: r, text: `Saved config to ${r.configPath}\nFound ${r.repos.length} repos\n${rcHint()}` };
     }
     case 'scan': {
       const r = scan(env);
@@ -76,9 +78,22 @@ function run(argv: string[]): Output {
     }
     default: {
       // A bare query: print the match path for the shell function to jump to.
-      if (!command) throw new GroveError('usage', 'Usage: grove <query>');
-      const r = findPath(env, command, { repo: values.repo });
-      return { data: r, text: r.path };
+      // Person mode picks from a list; agent mode lists (no query) or exits 2.
+      const person = isPerson(Boolean(values.json));
+      if (!command) {
+        const worktrees = listAll(env, undefined, { repo: values.repo });
+        if (!person) return { data: { worktrees }, text: formatList(worktrees) };
+        const r = worktrees.length === 1 ? worktrees[0] : pick(worktrees);
+        return { data: r, text: r.path };
+      }
+      try {
+        const r = findPath(env, command, { repo: values.repo });
+        return { data: r, text: r.path };
+      } catch (e) {
+        if (!person || !(e instanceof GroveError) || e.code !== 'many_matches') throw e;
+        const r = pick(e.data!.matches as FoundWorktree[]);
+        return { data: r, text: r.path };
+      }
     }
   }
 }
@@ -88,18 +103,28 @@ function formatList(list: FoundWorktree[]): string {
   return list.map((w) => [basename(w.repo), w.branch ?? '(detached)', w.path].join('\t')).join('\n');
 }
 
-const json = process.argv.includes('--json');
-try {
-  const out = run(process.argv.slice(2));
-  if (out.notice && !json) console.error(`grove: ${out.notice}`);
-  console.log(json ? JSON.stringify({ version: 1, ...out.data }) : out.text);
-} catch (e) {
-  const err = e instanceof GroveError ? e : new GroveError('usage', (e as Error).message);
-  if (json) console.log(JSON.stringify({ version: 1, code: err.code, message: err.message, ...err.data }));
-  else {
-    console.error(`grove: ${err.message}`);
-    // Exit 2: the list goes to stdout so agents can read it.
-    if (err.code === 'many_matches') console.log(formatList(err.data!.matches as FoundWorktree[]));
+function cliMain(): void {
+  const json = process.argv.includes('--json');
+  try {
+    const out = run(process.argv.slice(2));
+    if (out.notice && !json) console.error(`grove: ${out.notice}`);
+    console.log(json ? JSON.stringify({ version: 1, ...out.data }) : out.text);
+  } catch (e) {
+    const err = e instanceof GroveError ? e : new GroveError('usage', (e as Error).message);
+    if (json) console.log(JSON.stringify({ version: 1, code: err.code, message: err.message, ...err.data }));
+    else {
+      console.error(`grove: ${err.message}`);
+      // Exit 2: the list goes to stdout so agents can read it.
+      if (err.code === 'many_matches') console.log(formatList(err.data!.matches as FoundWorktree[]));
+    }
+    process.exitCode = EXIT[err.code] ?? 1;
   }
-  process.exitCode = EXIT[err.code] ?? 1;
+}
+
+// `grove mcp` loads the MCP adapter on demand; other commands never import it.
+if (process.argv[2] === 'mcp') {
+  const { serve } = await import('./mcp.js');
+  await serve(env);
+} else {
+  cliMain();
 }
