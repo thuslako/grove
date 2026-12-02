@@ -10,6 +10,7 @@ import { removeWorktree } from './core/remove.js';
 import { setupRun } from './core/steps.js';
 import { mainCheckout } from './core/root.js';
 import { initScript } from './shell.js';
+import { growTree } from './art.js';
 import { askSetup, isPerson, pick, rcHint } from './person.js';
 
 // Exit codes: 0 success, 1 error, 2 many matches, 3 no match.
@@ -37,7 +38,9 @@ function run(argv: string[]): Output {
   const [command, arg] = positionals;
   switch (command) {
     case 'setup': {
-      const r = setup(env, isPerson(Boolean(values.json)) ? askSetup(values) : values);
+      const person = isPerson(Boolean(values.json));
+      const r = setup(env, person ? askSetup(values) : values);
+      if (person) growTree();
       if (!values.json) for (const w of r.warnings) console.error(`grove: warning: ${w}`);
       return { data: r, text: `Saved config to ${r.configPath}\nFound ${r.repos.length} repos\n${rcHint()}` };
     }

@@ -3,6 +3,7 @@ import { readSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { GroveError } from './core/errors.js';
 import type { FoundWorktree } from './core/grove.js';
+import { leafHeader } from './art.js';
 
 /** Person mode: TTY on stdin and stdout, no --json. GROVE_FORCE_TTY=1 forces it (tests, shell function). */
 export function isPerson(json: boolean): boolean {
@@ -38,9 +39,9 @@ export function ask(question: string, fallback?: string): string {
   return line.trim() || fallback || '';
 }
 
-/** Header slot for the pick list. ALL-43 puts the leaf and title here. */
+/** Header for the pick list: static leaf and title (empty when art is off). */
 export function pickHeader(): string {
-  return '';
+  return leafHeader();
 }
 
 /** Numbered pick list on stderr. Returns the chosen worktree; empty or bad input cancels. */
