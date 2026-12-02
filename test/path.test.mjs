@@ -42,10 +42,10 @@ test('path reads git live: a worktree made after setup is found without a scan',
 
 test('path exits 3 when no branch matches exactly', () => {
   const { w } = fixture();
-  const r = w.run(['path', 'feat']);
+  const r = w.run(['path', 'zzz']);
   assert.equal(r.code, 3);
   assert.equal(r.stdout, '');
-  assert.match(r.stderr, /feat/);
+  assert.match(r.stderr, /zzz/);
 });
 
 test('path --json returns path, branch and repo with version 1', () => {

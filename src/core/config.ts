@@ -9,6 +9,12 @@ export interface Config {
   groveRoot: string;
   /** Known repos: main checkout paths. Git owns the worktree list (ADR 0001). */
   repos: string[];
+  /** Per-repo settings that win over the repo's `.grove.json`, keyed by main checkout path. */
+  overrides?: Record<string, RepoSettings>;
+}
+
+export interface RepoSettings {
+  ticketPrefix?: string;
 }
 
 export function configPath(env: NodeJS.ProcessEnv = process.env): string {
