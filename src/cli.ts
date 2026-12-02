@@ -4,6 +4,8 @@ import { parseArgs } from 'node:util';
 import { configPath } from './core/config.js';
 import { GroveError } from './core/errors.js';
 import { findPath, scan, setup } from './core/grove.js';
+import { mainCheckout } from './core/root.js';
+import { initScript } from './shell.js';
 
 // Exit codes: 0 success, 1 error, 2 many matches (later ticket), 3 no match.
 const EXIT: Record<string, number> = { no_match: 3 };
@@ -19,7 +21,7 @@ function run(argv: string[]): Output {
   const { values, positionals } = parseArgs({
     args: argv,
     allowPositionals: true,
-    options: { projects: { type: 'string' }, root: { type: 'string' }, json: { type: 'boolean' } },
+    options: { projects: { type: 'string' }, root: { type: 'string' }, json: { type: 'boolean' }, print: { type: 'boolean' } },
   });
   const [command, arg] = positionals;
   switch (command) {
@@ -35,8 +37,19 @@ function run(argv: string[]): Output {
       const r = findPath(env, arg);
       return { data: r, text: r.path };
     }
-    default:
-      throw new GroveError('usage', `Unknown command: ${command ?? '(none)'}`);
+    case 'init':
+      return { data: {}, text: initScript(arg) };
+    case 'root': {
+      // Prints the path and never jumps; the shell function does the cd (ADR 0003).
+      const r = mainCheckout(env, process.cwd());
+      return { data: r, text: r.path };
+    }
+    default: {
+      // A bare query: print the match path for the shell function to jump to.
+      if (!command) throw new GroveError('usage', 'Usage: grove <query>');
+      const r = findPath(env, command);
+      return { data: r, text: r.path };
+    }
   }
 }
 
