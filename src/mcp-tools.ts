@@ -1,6 +1,6 @@
 // MCP tool table: thin wrappers over the core (core functions). No search logic here.
 import { createWorktree } from './core/create.js';
-import { GroveError } from './core/errors.js';
+import { toGroveError } from './core/errors.js';
 import { Env, FoundWorktree, findPath, listAll } from './core/grove.js';
 import { removeWorktree } from './core/remove.js';
 import { mainCheckout } from './core/root.js';
@@ -42,10 +42,8 @@ const ok = (data: object): ToolResult => ({ data: { version: 1, ...data }, isErr
 
 /** Core errors become error results (same shape as CLI `--json` errors) so the model can retry. */
 export function errorResult(e: unknown): ToolResult {
-  if (e instanceof GroveError) {
-    return { data: { version: 1, code: e.code, message: e.message, ...e.data }, isError: true };
-  }
-  return { data: { version: 1, code: 'error', message: (e as Error).message }, isError: true };
+  const err = toGroveError(e);
+  return { data: { version: 1, code: err.code, message: err.message, ...err.data }, isError: true };
 }
 
 const repoProp = {

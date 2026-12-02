@@ -2,7 +2,7 @@
 // CLI adapter: parses argv, calls the core, formats output, sets the exit code.
 import { parseArgs } from 'node:util';
 import { configPath } from './core/config.js';
-import { GroveError } from './core/errors.js';
+import { GroveError, toGroveError } from './core/errors.js';
 import { basename } from 'node:path';
 import { createWorktree } from './core/create.js';
 import { findPath, listAll, scan, setup, FoundWorktree } from './core/grove.js';
@@ -26,16 +26,24 @@ interface Output {
   notice?: string;
 }
 
+function parseFlags(argv: string[]) {
+  try {
+    return parseArgs({
+      args: argv,
+      allowPositionals: true,
+      options: {
+        projects: { type: 'string' }, root: { type: 'string' }, json: { type: 'boolean' },
+        print: { type: 'boolean' }, repo: { type: 'string' }, 'no-fetch': { type: 'boolean' },
+        force: { type: 'boolean' }, 'delete-branch': { type: 'boolean' }, help: { type: 'boolean' },
+      },
+    });
+  } catch (e) {
+    throw new GroveError('usage', (e as Error).message);
+  }
+}
+
 async function run(argv: string[]): Promise<Output> {
-  const { values, positionals } = parseArgs({
-    args: argv,
-    allowPositionals: true,
-    options: {
-      projects: { type: 'string' }, root: { type: 'string' }, json: { type: 'boolean' },
-      print: { type: 'boolean' }, repo: { type: 'string' }, 'no-fetch': { type: 'boolean' },
-      force: { type: 'boolean' }, 'delete-branch': { type: 'boolean' }, help: { type: 'boolean' },
-    },
-  });
+  const { values, positionals } = parseFlags(argv);
   const [command, arg] = positionals;
   const usage = values.help ? commandHelp(command) : undefined;
   if (usage) return { data: { usage }, text: usage };
@@ -118,7 +126,7 @@ async function cliMain(): Promise<void> {
     if (out.notice && !json) console.error(`grove: ${out.notice}`);
     console.log(json ? JSON.stringify({ version: 1, ...out.data }) : out.text);
   } catch (e) {
-    const err = e instanceof GroveError ? e : new GroveError('usage', (e as Error).message);
+    const err = toGroveError(e);
     if (json) console.log(JSON.stringify({ version: 1, code: err.code, message: err.message, ...err.data }));
     else {
       console.error(`grove: ${err.message}`);

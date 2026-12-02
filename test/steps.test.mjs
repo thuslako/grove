@@ -146,6 +146,17 @@ test('setup-run refuses a main checkout and reports no match', () => {
   assert.equal(w.run(['setup-run', 'zzz-none'], { cwd: a }).code, 3);
 });
 
+test('setup-run refuses a main checkout when the config lists the repo through a symlink', () => {
+  const { w, a } = fixture();
+  const link = join(w.base, 'link');
+  symlinkSync(w.projects, link);
+  w.updateConfig((cfg) => { cfg.repos = [a.replace(w.projects, link)]; });
+  grove(a, { run: ['touch ran-here'] });
+  const r = w.run(['setup-run', 'main', '--json'], { cwd: w.base });
+  assert.equal(JSON.parse(r.stdout).code, 'main_checkout');
+  assert.ok(!existsSync(join(a, 'ran-here')), 'steps ran in the main checkout');
+});
+
 for (const sh of ['zsh', 'bash']) {
   (shellInstalled(sh) ? test : test.skip)(`${sh}: a failed step means no jump`, () => {
     const { w, a } = fixture();
