@@ -30,6 +30,10 @@ _Avoid_: copy, clone, tree
 The tracker id in a branch name, for example `WORK-234` or `234`.
 _Avoid_: issue number, ticket id
 
+**Agent skill**:
+The `skills/grove` folder, in the open Agent Skills format. It tells an agent to run `grove agent-help`. It ships in the npm package.
+_Avoid_: plugin, extension
+
 ## Actions
 
 **Jump**:

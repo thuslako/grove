@@ -13,6 +13,7 @@ export const COMMANDS = [
   { name: 'init', passThrough: true, usage: 'grove init zsh|bash', summary: 'Print the shell function that makes a bare `grove <query>` jump. For people.' },
   { name: 'mcp', passThrough: true, usage: 'grove mcp', summary: 'Run an MCP server on stdio. An option for agents that prefer tools over a shell.' },
   { name: 'agent-help', passThrough: true, usage: 'grove agent-help [--json]', summary: 'Print this help.' },
+  { name: 'version', passThrough: true, usage: 'grove --version [--json]', summary: 'Print the grove version. Also -v.' },
   { name: 'help', passThrough: true, usage: 'grove help', summary: 'Print the usage line of every command.' },
 ] as const;
 

@@ -4,6 +4,7 @@ import { parseArgs } from 'node:util';
 import { configPath } from './core/config.js';
 import { GroveError, toGroveError } from './core/errors.js';
 import { basename } from 'node:path';
+import { readFileSync } from 'node:fs';
 import { createWorktree } from './core/create.js';
 import { findPath, listAll, scan, setup, Worktree } from './core/grove.js';
 import { removeWorktree } from './core/remove.js';
@@ -35,7 +36,7 @@ function parseFlags(argv: string[]) {
       options: {
         projects: { type: 'string' }, root: { type: 'string' }, json: { type: 'boolean' },
         print: { type: 'boolean' }, repo: { type: 'string' }, 'no-fetch': { type: 'boolean' },
-        force: { type: 'boolean' }, 'delete-branch': { type: 'boolean' }, help: { type: 'boolean' },
+        force: { type: 'boolean' }, 'delete-branch': { type: 'boolean' }, help: { type: 'boolean' }, version: { type: 'boolean', short: 'v' },
       },
     });
   } catch (e) {
@@ -46,10 +47,17 @@ function parseFlags(argv: string[]) {
 async function run(argv: string[]): Promise<Output> {
   const { values, positionals } = parseFlags(argv);
   const [command, arg] = positionals;
+  if (values.version) return versionOutput();
   const usage = values.help ? commandHelp(command) : undefined;
   if (usage) return { data: { usage }, text: usage };
   const handler = command && Object.hasOwn(handlers, command) ? handlers[command as Handled] : undefined;
   return handler ? handler({ values, arg }) : bareQuery(values, command);
+}
+
+// package.json sits one folder above dist/. Read only when asked, so the jump path pays nothing.
+function versionOutput(): Output {
+  const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+  return { data: { grove: pkg.version }, text: pkg.version };
 }
 
 type Values = ReturnType<typeof parseFlags>['values'];
@@ -99,6 +107,7 @@ const handlers: Record<Handled, (c: Ctx) => Output | Promise<Output>> = {
     const script = initScript(arg);
     return { data: { script }, text: script };
   },
+  version: versionOutput,
   help() {
     const usage = commandHelp(undefined)!;
     return { data: { usage }, text: usage };

@@ -28,6 +28,7 @@ export const SHAPES = {
   scan: { version: 1, repos: ['...'] },
   setup: { version: 1, configPath: '...', projectsFolder: '...', groveRoot: '...', repos: ['...'], warnings: [] },
   init: { version: 1, script: '...' },
+  version: { version: 1, grove: '0.1.0' },
   error: { version: 1, code: 'no_match', message: '...' },
   manyMatches: { version: 1, code: 'many_matches', message: '...', matches: [WT] },
   mcpFindWorktree: { version: 1, worktree: WT },

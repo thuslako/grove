@@ -4,7 +4,7 @@ grove finds, jumps between and makes git worktrees across many repos. People and
 
 ## Install
 
-You need Node 20 or newer and git.
+You need Node 22 or newer and git.
 
 ```sh
 npm install -g @lukundu/grove
@@ -43,6 +43,7 @@ eval "$(grove init zsh)"   # or: grove init bash
 | `grove ls [query]` | List worktrees. No jump. |
 | `grove path <query>` | Print only the path. No jump. |
 | `grove rm <query>` | Remove a worktree. |
+| `grove --version` | Print the grove version. Also `-v`. |
 
 `--repo <path>` limits a command to one repo.
 
@@ -115,6 +116,7 @@ Every `--json` result looks like this. A test checks these shapes against the re
 | grove scan | `{"version":1,"repos":["..."]}` |
 | grove setup | `{"version":1,"configPath":"...","projectsFolder":"...","groveRoot":"...","repos":["..."],"warnings":[]}` |
 | grove init | `{"version":1,"script":"..."}` |
+| grove --version | `{"version":1,"grove":"0.1.0"}` |
 | any error | `{"version":1,"code":"no_match","message":"..."}` |
 | many matches (exit 2) | `{"version":1,"code":"many_matches","message":"...","matches":[{"path":"...","branch":"...","repo":"..."}]}` |
 | MCP find_worktree | `{"version":1,"worktree":{"path":"...","branch":"...","repo":"..."}}` |
@@ -123,14 +125,13 @@ Every `--json` result looks like this. A test checks these shapes against the re
 
 ### Agent skill
 
-grove ships a skill in `skills/grove`. It uses the `SKILL.md` (Agent Skills) folder format, which Claude Code reads and some other agents also support. It tells the agent to run `grove agent-help`. After a global install, the skill lives at `$(npm root -g)/@lukundu/grove/skills/grove`. To install it in Claude Code for yourself:
+grove ships a skill in `skills/grove`. It uses the open Agent Skills format; agents that read `SKILL.md` folders can use it. It tells the agent to run `grove agent-help`. After an npm global install, the skill lives at `$(npm root -g)/@lukundu/grove/skills/grove`. With another package manager, find the package folder. To install it in Claude Code for yourself:
 
 ```sh
-mkdir -p ~/.claude/skills
-cp -R "$(npm root -g)/@lukundu/grove/skills/grove" ~/.claude/skills/grove
+mkdir -p ~/.claude/skills/grove && cp -R "$(npm root -g)/@lukundu/grove/skills/grove/." ~/.claude/skills/grove/
 ```
 
-For one project, copy it to `.claude/skills/grove` in that project instead. For other agents, copy the folder into that agent's skills folder.
+For one project, copy it to `.claude/skills/grove` in that project instead. For other agents, copy the folder into that agent's skills folder. Copy it again after you upgrade grove.
 
 ## MCP server
 
