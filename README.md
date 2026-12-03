@@ -1,5 +1,14 @@
 # grove
 
+```
+        ,@@@,
+     ,@@\@@/@@,
+    @@@@\|/@@@@
+     '@@@|@@@'
+         |
+     ~~~~|~~~~  grove
+```
+
 grove finds, jumps between and makes git worktrees across many repos. People and agents both use it.
 
 ## Install
