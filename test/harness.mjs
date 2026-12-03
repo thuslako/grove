@@ -3,6 +3,7 @@ import { mkdtempSync, mkdirSync, realpathSync, writeFileSync, readFileSync, exis
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { childEnv } from './env.mjs';
 
 const BIN = join(dirname(fileURLToPath(import.meta.url)), '..', 'dist', 'cli.js');
 
@@ -11,7 +12,7 @@ const git = (cwd, ...args) =>
     cwd,
     encoding: 'utf8',
     env: {
-      ...process.env,
+      ...childEnv(),
       GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t',
       GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t',
     },
@@ -61,7 +62,7 @@ export function makeWorld() {
         cwd: opts.cwd ?? base,
         encoding: 'utf8',
         input: opts.input ?? '',
-        env: { ...process.env, GROVE_CONFIG: world.config, ...opts.env },
+        env: childEnv({ GROVE_CONFIG: world.config, ...opts.env }),
       });
       return { code: r.status, stdout: r.stdout, stderr: r.stderr };
     },

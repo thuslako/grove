@@ -6,6 +6,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdirSync, cpSync } from 'node:fs';
 import { fixture } from './harness.mjs';
 import { startMcp } from './mcp-harness.mjs';
+import { childEnv } from './env.mjs';
 
 const DIST = join(dirname(fileURLToPath(import.meta.url)), '..', 'dist');
 const TOOLS = ['find_worktree', 'list_worktrees', 'main_checkout', 'create_worktree', 'remove_worktree'];
@@ -177,7 +178,7 @@ test('other commands do not load MCP code', () => {
   cpSync(join(DIST, '..', 'package.json'), join(copy, 'package.json'));
   cpSync(DIST, join(copy, 'dist'), { recursive: true, filter: (p) => !/mcp[^/]*\.js$/.test(p) });
   const run = (...args) => spawnSync(process.execPath, [join(copy, 'dist', 'cli.js'), ...args], {
-    encoding: 'utf8', env: { ...process.env, GROVE_CONFIG: w.config },
+    encoding: 'utf8', env: childEnv({ GROVE_CONFIG: w.config }),
   });
   assert.equal(run('ls').status, 0);
   assert.equal(run('path', '234').status, 0);
