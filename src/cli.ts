@@ -7,10 +7,11 @@ import { basename } from 'node:path';
 import { readFileSync } from 'node:fs';
 import { createWorktree } from './core/create.js';
 import { findPath, listAll, scan, setup, Worktree } from './core/grove.js';
-import { removeWorktree } from './core/remove.js';
+import { removeMany, removeMerged, removeWorktree } from './core/remove.js';
 import { setupRun } from './core/steps.js';
 import { mainCheckout } from './core/root.js';
 import { initScript } from './shell.js';
+import type { RemoveManyResult } from './core/remove.js';
 import type { CommandName } from './commands.js';
 import { agentHelpData, agentHelpText, commandHelp } from './help.js';
 import { growTree } from './art.js';
@@ -26,6 +27,8 @@ interface Output {
   text: string;
   /** Short note for stderr in text mode (stdout stays the path for the shell function). */
   notice?: string;
+  /** Exit code when not 0. */
+  exitCode?: number;
 }
 
 function parseFlags(argv: string[]) {
@@ -36,7 +39,7 @@ function parseFlags(argv: string[]) {
       options: {
         projects: { type: 'string' }, root: { type: 'string' }, json: { type: 'boolean' },
         print: { type: 'boolean' }, repo: { type: 'string' }, 'no-fetch': { type: 'boolean' },
-        force: { type: 'boolean' }, 'delete-branch': { type: 'boolean' }, help: { type: 'boolean' }, version: { type: 'boolean', short: 'v' },
+        force: { type: 'boolean' }, merged: { type: 'boolean' }, yes: { type: 'boolean' }, 'dry-run': { type: 'boolean' }, 'delete-branch': { type: 'boolean' }, help: { type: 'boolean' }, version: { type: 'boolean', short: 'v' },
       },
     });
   } catch (e) {
@@ -47,11 +50,12 @@ function parseFlags(argv: string[]) {
 async function run(argv: string[]): Promise<Output> {
   const { values, positionals } = parseFlags(argv);
   const [command, arg] = positionals;
+  const args = positionals.slice(1);
   if (values.version) return versionOutput();
   const usage = values.help ? commandHelp(command) : undefined;
   if (usage) return { data: { usage }, text: usage };
   const handler = command && Object.hasOwn(handlers, command) ? handlers[command as Handled] : undefined;
-  return handler ? handler({ values, arg }) : bareQuery(values, command);
+  return handler ? handler({ values, arg, args }) : bareQuery(values, command);
 }
 
 // package.json sits one folder above dist/. Read only when asked, so the jump path pays nothing.
@@ -61,7 +65,7 @@ function versionOutput(): Output {
 }
 
 type Values = ReturnType<typeof parseFlags>['values'];
-interface Ctx { values: Values; arg: string | undefined }
+interface Ctx { values: Values; arg: string | undefined; args: string[] }
 // `mcp` is served by cliMain below, before `run`.
 type Handled = Exclude<CommandName, 'mcp'>;
 
@@ -94,10 +98,16 @@ const handlers: Record<Handled, (c: Ctx) => Output | Promise<Output>> = {
     const r = await setupRun(env, arg, { repo: values.repo });
     return { data: r, text: r.path };
   },
-  async rm({ values, arg }) {
-    const r = await removeWorktree(env, arg, {
-      repo: values.repo, force: values.force, deleteBranch: values['delete-branch'],
-    });
+  async rm({ values, arg, args }) {
+    const opts = { repo: values.repo, force: values.force, deleteBranch: values['delete-branch'] };
+    if (values.merged) {
+      if (args.length) throw new GroveError('usage', 'grove rm --merged takes no query.');
+      // Removing everything merged needs --yes; without it (or with --dry-run) it only lists.
+      const dryRun = Boolean(values['dry-run']) || !values.yes;
+      return manyOutput(await removeMerged(env, { ...opts, dryRun }), dryRun && !values['dry-run']);
+    }
+    if (args.length > 1) return manyOutput(await removeMany(env, args, opts), false);
+    const r = await removeWorktree(env, arg, opts);
     const text = [`Removed ${r.removed.path}`, r.branchDeleted ? `Deleted branch ${r.removed.branch}` : r.note]
       .filter(Boolean).join('\n');
     return { data: r, text };
@@ -118,6 +128,20 @@ const handlers: Record<Handled, (c: Ctx) => Output | Promise<Output>> = {
     return { data: r, text: r.path };
   },
 };
+
+// Text and exit code for a result with many worktrees. Problems go to stderr; any problem is exit 1.
+function manyOutput(r: RemoveManyResult, needsYes: boolean): Output {
+  const verb = r.dryRun ? 'Would remove' : 'Removed';
+  const text = r.removed.flatMap((x) => [
+    `${verb} ${x.path}`,
+    ...(x.branchDeleted ? [`Deleted branch ${x.branch}`] : x.note ? [x.note] : []),
+  ]).join('\n');
+  const problems = r.failed.map((f) => `${f.query}: ${f.message}`);
+  if (r.aborted) problems.push('Nothing was removed.');
+  if (needsYes) problems.push('Nothing was removed. Add --yes to remove these.');
+  const notice = problems.join('\ngrove: ') || undefined;
+  return { data: r, text, notice, exitCode: r.failed.length ? 1 : 0 };
+}
 
 // A bare query: print the match path for the shell function to jump to.
 // Person mode picks from a list; agent mode lists (no query) or exits 2.
@@ -150,6 +174,7 @@ async function cliMain(): Promise<void> {
     const out = await run(process.argv.slice(2));
     if (out.notice && !json) console.error(`grove: ${out.notice}`);
     console.log(json ? JSON.stringify({ version: 1, ...out.data }) : out.text);
+    if (out.exitCode) process.exitCode = out.exitCode;
   } catch (e) {
     const err = toGroveError(e);
     if (json) console.log(JSON.stringify({ version: 1, code: err.code, message: err.message, ...err.data }));
