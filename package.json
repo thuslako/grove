@@ -1,15 +1,17 @@
 {
   "name": "@lukundu/grove",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Find, jump between and make git worktrees across many repos, for people and agents.",
   "license": "MIT",
   "type": "module",
   "engines": { "node": ">=20" },
   "bin": { "grove": "dist/cli.js", "gv": "dist/cli.js" },
   "files": ["dist"],
+  "publishConfig": { "access": "public" },
   "scripts": {
     "build": "tsc",
-    "test": "npm run build && node --test test/"
+    "test": "npm run build && node --test test/",
+    "prepublishOnly": "npm run build && npm test"
   },
   "devDependencies": {
     "@types/node": "^20.0.0",
