@@ -121,16 +121,16 @@ Every `--json` result looks like this. A test checks these shapes against the re
 
 `grove create` adds `note` only when the worktree already existed. `grove rm --delete-branch` still succeeds when the branch is kept: `branchDeleted` is `false` and `note` says why. The MCP `find_worktree` tool nests the worktree under `worktree`. The CLI `path` result is flat. The other MCP tools return the CLI shapes.
 
-### Claude Code skill
+### Agent skill
 
-The repo has a Claude Code skill in `skills/grove`. It tells Claude to run `grove agent-help`. To install it for yourself:
+grove ships a skill in `skills/grove`. It uses the `SKILL.md` (Agent Skills) folder format, which Claude Code reads and some other agents also support. It tells the agent to run `grove agent-help`. After a global install, the skill lives at `$(npm root -g)/@lukundu/grove/skills/grove`. To install it in Claude Code for yourself:
 
 ```sh
 mkdir -p ~/.claude/skills
-cp -R skills/grove ~/.claude/skills/grove
+cp -R "$(npm root -g)/@lukundu/grove/skills/grove" ~/.claude/skills/grove
 ```
 
-For one project, copy it to `.claude/skills/grove` in that project instead.
+For one project, copy it to `.claude/skills/grove` in that project instead. For other agents, copy the folder into that agent's skills folder.
 
 ## MCP server
 

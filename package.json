@@ -6,12 +6,12 @@
   "type": "module",
   "engines": { "node": ">=20" },
   "bin": { "grove": "dist/cli.js", "gv": "dist/cli.js" },
-  "files": ["dist"],
+  "files": ["dist", "skills"],
   "publishConfig": { "access": "public" },
   "scripts": {
     "build": "tsc",
     "test": "npm run build && node --test test/",
-    "prepublishOnly": "npm run build && npm test"
+    "prepublishOnly": "npm test"
   },
   "devDependencies": {
     "@types/node": "^20.0.0",
