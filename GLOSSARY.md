@@ -23,7 +23,7 @@ A git repository that grove knows, found in the projects folder or added by path
 _Avoid_: project
 
 **Worktree**:
-A checkout of one branch of a repo, as git lists it. It can be in the grove root or anywhere else.
+A checkout of one branch of a repo, as grove reports it: path, branch (null when detached) and the repo's main checkout. It can be in the grove root or anywhere else. Git's raw listing of it, before the repo is known, is `GitWorktree`.
 _Avoid_: copy, clone, tree
 
 **Ticket key**:

@@ -1,8 +1,8 @@
-import { existsSync } from 'node:fs';
 import { loadConfig } from './config.js';
 import type { Env } from './env.js';
-import { listWorktrees } from './git.js';
-import { addRepo, findAll } from './search.js';
+import { listWorktreesIn } from './git.js';
+import { addRepo } from './scan.js';
+import { findAll } from './search.js';
 import type { SearchOptions } from './search.js';
 import type { Worktree } from './worktree.js';
 
@@ -11,7 +11,6 @@ export async function listAll(env: Env, query: string | undefined, opts: SearchO
   if (query) return findAll(env, query, opts);
   const cfg = loadConfig(env.configPath);
   const repos = opts.repo ? [await addRepo(env, cfg, opts.repo)] : cfg.repos;
-  const live = repos.filter((r) => existsSync(r));
-  const lists = await Promise.all(live.map((r) => listWorktrees(r)));
-  return live.flatMap((repo, i) => lists[i].map((w) => ({ path: w.path, branch: w.branch, repo })));
+  const lists = await listWorktreesIn(repos);
+  return lists.flatMap(({ repo, trees }) => trees.map((w) => ({ path: w.path, branch: w.branch, repo })));
 }

@@ -1,4 +1,5 @@
-// The public core surface. CLI and MCP adapters import from here (and from the action modules
+// The public core surface, for adapters only (CLI, MCP); core modules import each other directly.
+// CLI and MCP adapters import from here (and from the action modules
 // create, remove, steps, root); each job lives in its own module behind it.
 export type { Env } from './env.js';
 export type { Worktree } from './worktree.js';

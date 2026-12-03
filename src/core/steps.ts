@@ -19,6 +19,7 @@ export type StepResult =
 /** The worktree to set up (path), in its repo's main checkout (repo). */
 export interface StepContext extends Worktree {
   cfg: Config;
+  /** Narrowed from `string | null`: steps only run in a worktree on a named branch. */
   branch: string;
 }
 

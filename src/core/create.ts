@@ -3,7 +3,7 @@ import { loadConfig } from './config.js';
 import type { Config } from './config.js';
 import { GroveError } from './errors.js';
 import { git, gitOk, listWorktrees } from './git.js';
-import { addRepo } from './search.js';
+import { addRepo } from './scan.js';
 import type { Env } from './env.js';
 import { repoSetting } from './settings.js';
 import { runSteps } from './steps.js';
@@ -18,6 +18,7 @@ export interface CreateOptions {
 }
 
 export interface CreateResult extends Worktree {
+  /** Narrowed from `string | null`: create always makes or finds a named branch. */
   branch: string;
   /** True when this call made the worktree; false when it already existed. */
   created: boolean;

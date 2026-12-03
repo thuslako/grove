@@ -2,6 +2,14 @@ import { existsSync, readdirSync, realpathSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { GroveError } from './errors.js';
 
+export function realOrSame(p: string): string {
+  try {
+    return realpathSync(p);
+  } catch {
+    return p;
+  }
+}
+
 export function realFolder(path: string): string {
   const abs = resolve(path);
   try {
