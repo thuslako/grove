@@ -96,7 +96,7 @@ test('rm works when run from inside the worktree being removed', () => {
   assert.ok(!existsSync(wt.one));
 });
 
-test('rm --delete-branch: merged into the default branch but not into HEAD is still a success', () => {
+test('rm --delete-branch: merged into the default branch counts even when the main checkout has another branch checked out', () => {
   const { w, a, wt } = fixture(specs);
   writeFileSync(join(wt.one, 'f.txt'), 'x');
   w.git(wt.one, 'add', '.');
@@ -108,9 +108,8 @@ test('rm --delete-branch: merged into the default branch but not into HEAD is st
   assert.equal(r.code, 0, r.stdout + r.stderr);
   const j = JSON.parse(r.stdout);
   assert.ok(!existsSync(wt.one));
-  assert.equal(j.branchDeleted, false);
-  assert.match(j.note, /feat-one.*kept/);
-  assert.ok(branches(w, a).includes('feat-one'));
+  assert.equal(j.branchDeleted, true);
+  assert.ok(!branches(w, a).includes('feat-one'));
 });
 
 test('rm accepts a worktree absolute path as the query', () => {

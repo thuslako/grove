@@ -54,12 +54,12 @@ export async function removeWorktree(env: Env, query: string | undefined, opts: 
     result.note = `Branch ${branch} kept: not merged into ${base ?? 'the default branch'}.`;
     return result;
   }
+  // `-d` would compare with HEAD; the check above already proved the tip is in the default branch.
   try {
-    await git(repo, ['branch', '-d', branch]);
+    await git(repo, ['branch', '-D', branch]);
     result.branchDeleted = true;
-  } catch {
-    // The worktree is already gone. `-d` checks HEAD, not the default branch, so git may refuse.
-    result.note = `Branch ${branch} kept: git does not see it as merged into the checked-out branch of ${repo}.`;
+  } catch (e) {
+    result.note = `Branch ${branch} kept: ${(e as Error).message}`;
   }
   return result;
 }
