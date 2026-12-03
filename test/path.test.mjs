@@ -77,6 +77,14 @@ test('path without a query exits 1', () => {
   assert.equal(w.run(['path']).code, 1);
 });
 
+test('path accepts a worktree absolute path, with a trailing slash, or relative to the cwd', () => {
+  const { w, wtB } = fixture();
+  assert.equal(w.run(['path', wtB]).stdout, wtB + '\n');
+  assert.equal(w.run(['path', wtB + '/']).stdout, wtB + '\n');
+  assert.equal(w.run(['path', './fix-login'], { cwd: join(wtB, '..') }).stdout, wtB + '\n');
+  assert.equal(w.run(['path', '.'], { cwd: wtB }).stdout, wtB + '\n');
+});
+
 test('path finds a worktree of the current repo even when the repo is not in the config', () => {
   const { w } = fixture();
   const solo = w.makeRepo('solo', join(w.base, 'elsewhere'));

@@ -1,7 +1,7 @@
 // Matching of a query against worktree names. Pure: no I/O.
 
 /** Lower is better. */
-export const RANK = { exact: 1, key: 2, prefix: 3, substring: 4 } as const;
+export const RANK = { path: 0, exact: 1, key: 2, prefix: 3, substring: 4 } as const;
 
 const SPLIT = /[/\-_.]+/;
 const isNumber = (s: string) => /^\d+$/.test(s);

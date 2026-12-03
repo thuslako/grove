@@ -113,6 +113,14 @@ test('rm --delete-branch: merged into the default branch but not into HEAD is st
   assert.ok(branches(w, a).includes('feat-one'));
 });
 
+test('rm accepts a worktree absolute path as the query', () => {
+  const { w, a, wt } = fixture(specs);
+  const r = w.run(['rm', wt.one, '--repo', a]);
+  assert.equal(r.code, 0, r.stdout + r.stderr);
+  assert.ok(!existsSync(wt.one));
+  assert.ok(existsSync(wt.two));
+});
+
 test('rm: a git failure is a typed error (git_failed), not a raw "usage" error', () => {
   const { w, wt } = fixture(specs);
   rmSync(wt.one, { recursive: true }); // git still lists it; `git status` inside it fails
