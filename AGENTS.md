@@ -11,3 +11,5 @@ Linear, team AllTrk, project grove. See `docs/agents/issue-tracker.md`.
 ### Domain docs
 
 Single-context. See `docs/agents/domain.md`.
+
+Releasing: docs/RELEASING.md
