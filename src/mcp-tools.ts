@@ -135,7 +135,8 @@ export const tools: Tool[] = [
     description:
       'Remove worktrees (same rules as grove rm). Give one of: query (one worktree; result has removed, branchDeleted, note), ' +
       'queries (many: every query is resolved first and nothing is removed if any has no match or many matches), or ' +
-      'merged:true (every clean linked worktree whose branch is merged into the default branch; it only lists unless yes:true). ' +
+      'merged:true (every clean linked worktree whose branch is merged into the default branch, skipping branches with no commits of their own; it only lists unless yes:true). ' +
+      'dry_run:true works with all three and removes nothing. ' +
       'The many forms return {aborted, dryRun, removed[], failed[]}; isError is true when failed is not empty. ' +
       'Refuses a main checkout, and a worktree with uncommitted changes unless force is true. ' +
       'delete_branch deletes the branch only if it is merged into the default branch.',
@@ -146,7 +147,7 @@ export const tools: Tool[] = [
         queries: { type: 'array', items: { type: 'string' }, description: 'Several queries; removes each worktree.' },
         merged: { type: 'boolean', description: 'Select every merged, clean linked worktree. Lists only unless yes is true.' },
         yes: { type: 'boolean', description: 'With merged: really remove. Without it, merged only lists.' },
-        dry_run: { type: 'boolean', description: 'With merged: list only, even with yes.' },
+        dry_run: { type: 'boolean', description: 'List what would be removed and remove nothing. Works with query, queries and merged. Returns the many shape.' },
         repo: repoProp,
         force: { type: 'boolean', description: 'Remove even with uncommitted changes.' },
         delete_branch: { type: 'boolean', description: 'Also delete the branch if merged.' },
@@ -161,11 +162,11 @@ export const tools: Tool[] = [
         throw new BadParams('Give exactly one of "query", "queries" or "merged".');
       }
       if (query === '' || queries?.length === 0) throw new BadParams('The query must not be empty.');
-      const opts = { repo: str(args, 'repo'), force: bool(args, 'force'), deleteBranch: bool(args, 'delete_branch') };
-      if (queries || merged) {
+      const opts = { repo: str(args, 'repo'), force: bool(args, 'force'), deleteBranch: bool(args, 'delete_branch'), dryRun: bool(args, 'dry_run') };
+      if (queries || merged || opts.dryRun) {
         const r = merged
-          ? await removeMerged(env, { ...opts, dryRun: bool(args, 'dry_run') || !bool(args, 'yes') })
-          : await removeMany(env, queries!, opts);
+          ? await removeMerged(env, { ...opts, yes: bool(args, 'yes') })
+          : await removeMany(env, queries ?? [query!], opts);
         return { data: { version: 1, ...r }, isError: r.failed.length > 0 };
       }
       return ok({ ...(await removeWorktree(env, query!, opts)) });

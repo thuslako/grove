@@ -44,14 +44,14 @@ const JSON_SHAPES = {
   shapes: SHAPES,
   errorCodes: [...ERROR_CODES],
   manyMatches: 'Exit 2 is code many_matches and adds "matches": a list of {path, branch, repo}.',
-  rmMany: 'rm with several queries, or --merged, prints the rmMany shape. Every query is resolved first: if any is no_match or many_matches, nothing is removed (aborted: true) and failed lists every problem. A dirty worktree or main checkout is a failed entry; the others are still removed. Any failed entry is exit 1. matches is set only for many_matches. A single query keeps the rm shape. --merged without --yes (or with --dry-run) removes nothing: dryRun is true and removed lists what would go.',
+  rmMany: 'rm with several queries, or --merged, prints the rmMany shape. Every query is resolved first: if any is no_match or many_matches, nothing is removed (aborted: true) and failed lists every problem. A dirty worktree or main checkout is a failed entry; the others are still removed. A failed entry is exit 1, except when nothing was removed because every query was no_match (exit 3) or every query was many_matches (exit 2). matches is set only for many_matches. A single query keeps the rm shape. --dry-run works with every rm form, one query too: it prints this shape with dryRun true and removes nothing. --merged also lists only until you add --yes, and skips a branch whose tip equals the default branch tip (a fresh worktree).',
   note: 'rm: with --delete-branch, a kept branch is still success: branchDeleted is false and note says why. create: note is set only when the worktree already existed. MCP: find_worktree nests the worktree under "worktree"; the CLI path result is flat. Other MCP tools return the CLI shapes.',
 };
 
 const NOTES = [
   'Never prompt without a TTY. Agent mode fails at once instead of asking.',
   'Your shell may not keep a cd between commands. Use grove path, not a bare `grove <query>`.',
-  'A query can also be a worktree path, absolute or relative to the cwd.',
+  'A query with a slash, or starting with . or ~, is a worktree path (absolute, or relative to the cwd). Anything else is a name.',
   'Remove many: grove rm <q1> <q2> ..., or grove rm --merged --yes. --merged lists only until you add --yes. Never prompts.',
   'Narrow a query with --repo <path>. A query is a branch or folder token, such as 234 or work-234.',
   'Setup step output goes to stderr. Stdout stays the path or the JSON.',

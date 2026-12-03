@@ -15,6 +15,8 @@ export interface RemoveOptions extends SearchOptions {
   force?: boolean;
   /** Delete the branch too, but only when it is merged into the default branch. */
   deleteBranch?: boolean;
+  /** Run every check and report what would be removed, but remove nothing. */
+  dryRun?: boolean;
 }
 
 export interface RemoveResult {
@@ -24,7 +26,7 @@ export interface RemoveResult {
   note: string | null;
 }
 
-/** Default branch: `origin/HEAD`, else a local `main` or `master`, else the main checkout's branch. */
+/** Default branch: `origin/HEAD`, else a local `main` or `master`. Otherwise unknown (undefined): nothing counts as merged. */
 async function defaultBranch(repo: string): Promise<string | undefined> {
   try {
     return (await git(repo, ['symbolic-ref', '--short', 'refs/remotes/origin/HEAD'])).replace(/^origin\//, '');
@@ -32,22 +34,28 @@ async function defaultBranch(repo: string): Promise<string | undefined> {
     /* origin/HEAD not set */
   }
   for (const b of ['main', 'master']) if (await gitOk(repo, ['rev-parse', '--verify', '-q', `refs/heads/${b}`])) return b;
-  return (await listWorktrees(repo))[0].branch ?? undefined;
+  return undefined;
 }
 
+const firstLine = (e: unknown) => (e instanceof Error ? e.message : String(e)).split('\n')[0].trim();
+
 /**
- * "Merged" means the branch tip is an ancestor of the repo's default branch: the local one, or its
+ * "Merged" means the branch tip is an ancestor of the default branch `base`: the local one, or its
  * last-fetched `origin/` twin (the local one may be behind). HEAD of the main checkout plays no part.
- * Returns the default branch name and whether the branch is merged into it.
+ * `fresh` is true when the tip equals the local default branch's tip: a branch with no commits of its own.
  */
-async function mergedState(repo: string, branch: string): Promise<{ base: string | undefined; merged: boolean }> {
-  const base = await defaultBranch(repo);
-  if (!base || branch === base) return { base, merged: false };
+async function mergedState(repo: string, branch: string, base: string | undefined): Promise<{ merged: boolean; fresh: boolean }> {
+  const no = { merged: false, fresh: false };
+  if (!base || branch === base) return no;
+  const tip = async (ref: string) => (await gitOk(repo, ['rev-parse', '--verify', '-q', ref])) ? git(repo, ['rev-parse', ref]) : undefined;
+  const branchTip = await tip(`refs/heads/${branch}`);
+  if (!branchTip) return no;
+  const localTip = await tip(`refs/heads/${base}`);
   for (const ref of [`refs/heads/${base}`, `refs/remotes/origin/${base}`]) {
-    if (!(await gitOk(repo, ['rev-parse', '--verify', '-q', ref]))) continue;
-    if (await gitOk(repo, ['merge-base', '--is-ancestor', `refs/heads/${branch}`, ref])) return { base, merged: true };
+    if (!(await tip(ref))) continue;
+    if (await gitOk(repo, ['merge-base', '--is-ancestor', branchTip, ref])) return { merged: true, fresh: branchTip === localTip };
   }
-  return { base, merged: false };
+  return no;
 }
 
 async function removeFound(found: Worktree, opts: RemoveOptions): Promise<RemoveResult> {
@@ -58,15 +66,16 @@ async function removeFound(found: Worktree, opts: RemoveOptions): Promise<Remove
   if (!opts.force && (await git(path, ['status', '--porcelain'])) !== '') {
     throw new GroveError('dirty', `${path} has uncommitted or untracked changes. Use --force to remove it.`);
   }
-  await git(repo, ['worktree', 'remove', ...(opts.force ? ['--force'] : []), path]);
   const result: RemoveResult = { removed: found, branchDeleted: false, note: null };
+  if (opts.dryRun) return result;
+  await git(repo, ['worktree', 'remove', ...(opts.force ? ['--force'] : []), path]);
   if (!opts.deleteBranch) return result;
   if (!branch) {
     result.note = 'No branch to delete: the worktree was detached.';
     return result;
   }
-  const { base, merged } = await mergedState(repo, branch);
-  if (!merged) {
+  const base = await defaultBranch(repo);
+  if (!(await mergedState(repo, branch, base)).merged) {
     result.note = `Branch ${branch} kept: not merged into ${base ?? 'the default branch'}.`;
     return result;
   }
@@ -75,7 +84,7 @@ async function removeFound(found: Worktree, opts: RemoveOptions): Promise<Remove
     await git(repo, ['branch', '-D', branch]);
     result.branchDeleted = true;
   } catch (e) {
-    result.note = `Branch ${branch} kept: ${(e as Error).message}`;
+    result.note = `Branch ${branch} kept: ${firstLine(e)}`;
   }
   return result;
 }
@@ -83,6 +92,12 @@ async function removeFound(found: Worktree, opts: RemoveOptions): Promise<Remove
 export async function removeWorktree(env: Env, query: string | undefined, opts: RemoveOptions = {}): Promise<RemoveResult> {
   if (!query) throw new GroveError('usage', 'grove rm needs a query.');
   return removeFound(await findPath(env, query, { repo: opts.repo }), opts);
+}
+
+/** A worktree found for a query, ready to remove. */
+interface Resolved {
+  query: string;
+  found: Worktree;
 }
 
 export interface RemovedItem extends Worktree {
@@ -119,12 +134,11 @@ const failure = (query: string, e: unknown): FailedItem => {
 const item = (query: string, r: RemoveResult): RemovedItem => ({ query, ...r.removed, branchDeleted: r.branchDeleted, note: r.note });
 
 /** Remove each worktree in `rows`. A refusal (dirty, main checkout) is reported and does not stop the others. */
-async function removeAll(rows: { query: string; found: Worktree }[], opts: RemoveOptions, dryRun: boolean): Promise<RemoveManyResult> {
-  const result: RemoveManyResult = { aborted: false, dryRun, removed: [], failed: [] };
+async function removeAll(rows: Resolved[], opts: RemoveOptions): Promise<RemoveManyResult> {
+  const result: RemoveManyResult = { aborted: false, dryRun: Boolean(opts.dryRun), removed: [], failed: [] };
   for (const { query, found } of rows) {
     try {
-      if (dryRun) result.removed.push(item(query, { removed: found, branchDeleted: false, note: null }));
-      else result.removed.push(item(query, await removeFound(found, opts)));
+      result.removed.push(item(query, await removeFound(found, opts)));
     } catch (e) {
       result.failed.push(failure(query, e));
     }
@@ -138,7 +152,7 @@ async function removeAll(rows: { query: string; found: Worktree }[], opts: Remov
  */
 export async function removeMany(env: Env, queries: string[], opts: RemoveOptions = {}): Promise<RemoveManyResult> {
   if (!queries.length) throw new GroveError('usage', 'grove rm needs a query.');
-  const rows: { query: string; found: Worktree }[] = [];
+  const rows: Resolved[] = [];
   const failed: FailedItem[] = [];
   for (const query of queries) {
     try {
@@ -148,13 +162,13 @@ export async function removeMany(env: Env, queries: string[], opts: RemoveOption
       failed.push(failure(query, e));
     }
   }
-  if (failed.length) return { aborted: true, dryRun: false, removed: [], failed };
-  return removeAll(rows, opts, false);
+  if (failed.length) return { aborted: true, dryRun: Boolean(opts.dryRun), removed: [], failed };
+  return removeAll(rows, opts);
 }
 
 export interface RemoveMergedOptions extends RemoveOptions {
-  /** List what would be removed; remove nothing. */
-  dryRun?: boolean;
+  /** Really remove. Without it (or with `dryRun`) `removeMerged` only lists. */
+  yes?: boolean;
 }
 
 /** Repos in scope: `--repo`; else the current repo; outside a repo, every known repo. */
@@ -168,17 +182,20 @@ async function reposInScope(env: Env, repo?: string): Promise<string[]> {
 /**
  * Remove every linked worktree whose branch is merged into its repo's default branch and whose
  * working tree is clean. Never a main checkout, a detached worktree or the default branch itself.
- * Dirty ones are skipped, not failed. Note: a fresh branch with no commits yet is merged too.
+ * Skips a fresh branch (tip equals the default branch's tip) and dirty worktrees: skipped, not failed.
+ * Removes only with `yes`; otherwise (or with `dryRun`) it lists what would go.
  */
 export async function removeMerged(env: Env, opts: RemoveMergedOptions = {}): Promise<RemoveManyResult> {
-  const rows: { query: string; found: Worktree }[] = [];
+  const rows: Resolved[] = [];
   for (const repo of await reposInScope(env, opts.repo)) {
+    const base = await defaultBranch(repo);
     for (const w of (await listWorktrees(repo)).slice(1)) {
       if (!w.branch || isMainCheckout(repo, w.path)) continue;
-      if (!(await mergedState(repo, w.branch)).merged) continue;
+      const state = await mergedState(repo, w.branch, base);
+      if (!state.merged || state.fresh) continue;
       if ((await git(w.path, ['status', '--porcelain'])) !== '') continue;
       rows.push({ query: w.path, found: { path: w.path, branch: w.branch, repo } });
     }
   }
-  return removeAll(rows, { ...opts, force: false }, Boolean(opts.dryRun));
+  return removeAll(rows, { ...opts, force: false, dryRun: Boolean(opts.dryRun) || !opts.yes });
 }

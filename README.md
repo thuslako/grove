@@ -52,18 +52,23 @@ eval "$(grove init zsh)"   # or: grove init bash
 | `grove ls [query]` | List worktrees. No jump. |
 | `grove path <query>` | Print only the path. No jump. |
 | `grove rm <query>...` | Remove one or more worktrees. A query can be a branch or folder token, or a worktree path. |
-| `grove rm --merged [--yes] [--dry-run]` | Remove every clean worktree whose branch is merged into the default branch. Lists only until you add `--yes`. |
+| `grove rm --merged [--yes]` | Remove every clean worktree whose branch is merged into the default branch. Lists only until you add `--yes`. |
+| `grove rm ... --dry-run` | Any form of `rm`: list what would be removed and remove nothing. |
 | `grove --version` | Print the grove version. Also `-v`. |
 
 `--repo <path>` limits a command to one repo.
 
 `grove rm` refuses when the worktree has uncommitted changes. Add `--force` to override. It keeps the branch. Add `--delete-branch` to delete it, if it is merged. It never removes a main checkout.
 
-"Merged" means the branch tip is an ancestor of the repo's default branch (`main` or `master`), or of its last-fetched `origin/` twin when the local one is behind. The branch checked out in the main checkout does not matter. grove does not fetch: run `git fetch` first if the local default branch is behind.
+"Merged" means the branch tip is an ancestor of the repo's default branch (`main` or `master`), or of its last-fetched `origin/` twin when the local one is behind. The branch checked out in the main checkout does not matter. If the repo has no `origin/HEAD` and no local `main` or `master`, nothing counts as merged. grove does not fetch: run `git fetch` first if the local default branch is behind.
 
-With several queries, `grove rm a b c` resolves every query first. If any has no match or several, nothing is removed, every problem is reported and the exit code is 1. A dirty worktree or a main checkout is refused on its own: the others are still removed, and the exit code is 1.
+A query is a path when it has a slash or starts with `.` or `~`: an absolute path, `./foo` or `../x/foo`. Then it matches the worktree at that path. Anything else, such as `foo`, is a name match.
 
-`grove rm --merged` takes no query. It covers the current repo, or every known repo outside one; `--repo <path>` narrows it. It skips dirty worktrees and detached ones, and never touches a main checkout. It only prints the list (`Would remove ...`) until you pass `--yes`; `--dry-run` forces the list even with `--yes`. It never prompts. A branch with no commits of its own yet counts as merged, so check the list first. It works with `--delete-branch`.
+With several queries, `grove rm a b c` resolves every query first. If any has no match or several, nothing is removed and every problem is reported. The exit code is 3 when every query had no match, 2 when every query had several matches, and 1 otherwise. A dirty worktree or a main checkout is refused on its own: the others are still removed, and the exit code is 1.
+
+`--dry-run` works with every form of `grove rm`: it runs all the checks, prints `Would remove ...` and removes nothing. With `--json` it prints the several-queries shape with `"dryRun":true`, even for one query.
+
+`grove rm --merged` takes no query. It covers the current repo, or every known repo outside one; `--repo <path>` narrows it. It skips dirty worktrees and detached ones, and never touches a main checkout. It skips a branch whose tip equals the default branch's tip, which is a fresh worktree with no commits of its own. It only lists until you pass `--yes`; `--dry-run` forces the list even with `--yes`. It never prompts. It works with `--delete-branch`.
 
 If a query matches more than one worktree, grove shows a numbered list.
 
@@ -162,7 +167,7 @@ Tools:
 | `list_worktrees` | All worktrees, or the matches for a query. |
 | `main_checkout` | Main checkout of the repo that holds a folder. |
 | `create_worktree` | Same as `grove create`, with the repo setup steps. Args: `name`, `repo`, `no_fetch`. Returns `path`, `branch`, `repo`, `created`, `steps`. A failed setup step gives an error result with code `step_failed`. The worktree is kept. |
-| `remove_worktree` | Same as `grove rm`. Args: one of `query`, `queries` (many) or `merged` (with `yes` to really remove; `dry_run` to only list), plus `repo`, `force`, `delete_branch`. The many forms return the several-queries shape and set `isError` when any entry failed. Refuses a main checkout. Refuses a dirty worktree unless `force`. Deletes the branch only if it is merged. |
+| `remove_worktree` | Same as `grove rm`. Args: one of `query`, `queries` (many) or `merged` (lists unless `yes`), plus `dry_run` (list only; works with all three), `repo`, `force`, `delete_branch`. The many forms return the several-queries shape and set `isError` when any entry failed. Refuses a main checkout. Refuses a dirty worktree unless `force`. Deletes the branch only if it is merged. |
 
 Many matches and no match are error results, not protocol errors, so the model can retry. Setup step output goes to stderr only. Stdout carries protocol messages only.
 

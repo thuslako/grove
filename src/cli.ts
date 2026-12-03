@@ -49,13 +49,13 @@ function parseFlags(argv: string[]) {
 
 async function run(argv: string[]): Promise<Output> {
   const { values, positionals } = parseFlags(argv);
-  const [command, arg] = positionals;
+  const [command] = positionals;
   const args = positionals.slice(1);
   if (values.version) return versionOutput();
   const usage = values.help ? commandHelp(command) : undefined;
   if (usage) return { data: { usage }, text: usage };
   const handler = command && Object.hasOwn(handlers, command) ? handlers[command as Handled] : undefined;
-  return handler ? handler({ values, arg, args }) : bareQuery(values, command);
+  return handler ? handler({ values, args }) : bareQuery(values, command);
 }
 
 // package.json sits one folder above dist/. Read only when asked, so the jump path pays nothing.
@@ -65,7 +65,7 @@ function versionOutput(): Output {
 }
 
 type Values = ReturnType<typeof parseFlags>['values'];
-interface Ctx { values: Values; arg: string | undefined; args: string[] }
+interface Ctx { values: Values; args: string[] }
 // `mcp` is served by cliMain below, before `run`.
 type Handled = Exclude<CommandName, 'mcp'>;
 
@@ -82,39 +82,39 @@ const handlers: Record<Handled, (c: Ctx) => Output | Promise<Output>> = {
     const r = scan(env);
     return { data: r, text: `Found ${r.repos.length} repos` };
   },
-  async path({ values, arg }) {
-    const r = await findPath(env, arg, { repo: values.repo });
+  async path({ values, args }) {
+    const r = await findPath(env, args[0], { repo: values.repo });
     return { data: r, text: r.path };
   },
-  async ls({ values, arg }) {
-    const worktrees = await listAll(env, arg, { repo: values.repo });
+  async ls({ values, args }) {
+    const worktrees = await listAll(env, args[0], { repo: values.repo });
     return { data: { worktrees }, text: formatList(worktrees) };
   },
-  async create({ values, arg }) {
-    const r = await createWorktree(env, arg, { repo: values.repo, fetch: !values['no-fetch'] });
+  async create({ values, args }) {
+    const r = await createWorktree(env, args[0], { repo: values.repo, fetch: !values['no-fetch'] });
     return { data: r, text: r.path, notice: r.note };
   },
-  async 'setup-run'({ values, arg }) {
-    const r = await setupRun(env, arg, { repo: values.repo });
+  async 'setup-run'({ values, args }) {
+    const r = await setupRun(env, args[0], { repo: values.repo });
     return { data: r, text: r.path };
   },
-  async rm({ values, arg, args }) {
-    const opts = { repo: values.repo, force: values.force, deleteBranch: values['delete-branch'] };
+  async rm({ values, args }) {
+    const opts = { repo: values.repo, force: values.force, deleteBranch: values['delete-branch'], dryRun: values['dry-run'] };
     if (values.merged) {
       if (args.length) throw new GroveError('usage', 'grove rm --merged takes no query.');
-      // Removing everything merged needs --yes; without it (or with --dry-run) it only lists.
-      const dryRun = Boolean(values['dry-run']) || !values.yes;
-      return manyOutput(await removeMerged(env, { ...opts, dryRun }), dryRun && !values['dry-run']);
+      // --merged removes only with --yes; without it, it lists.
+      return manyOutput(await removeMerged(env, { ...opts, yes: values.yes }), !values.yes && !values['dry-run']);
     }
-    if (args.length > 1) return manyOutput(await removeMany(env, args, opts), false);
-    const r = await removeWorktree(env, arg, opts);
+    // --dry-run reports through the many shape, for one query too.
+    if (args.length > 1 || values['dry-run']) return manyOutput(await removeMany(env, args, opts), false);
+    const r = await removeWorktree(env, args[0], opts);
     const text = [`Removed ${r.removed.path}`, r.branchDeleted ? `Deleted branch ${r.removed.branch}` : r.note]
       .filter(Boolean).join('\n');
     return { data: r, text };
   },
   'agent-help': () => ({ data: agentHelpData(), text: agentHelpText() }),
-  init({ arg }) {
-    const script = initScript(arg);
+  init({ args }) {
+    const script = initScript(args[0]);
     return { data: { script }, text: script };
   },
   version: versionOutput,
@@ -129,7 +129,9 @@ const handlers: Record<Handled, (c: Ctx) => Output | Promise<Output>> = {
   },
 };
 
-// Text and exit code for a result with many worktrees. Problems go to stderr; any problem is exit 1.
+// Text and exit code for a result with many worktrees. Problems go to stderr.
+// Exit 1 on any failed entry; but when nothing was removed because every query was the same kind of
+// problem, the single-query code: 2 for many_matches, 3 for no_match.
 function manyOutput(r: RemoveManyResult, needsYes: boolean): Output {
   const verb = r.dryRun ? 'Would remove' : 'Removed';
   const text = r.removed.flatMap((x) => [
@@ -140,7 +142,9 @@ function manyOutput(r: RemoveManyResult, needsYes: boolean): Output {
   if (r.aborted) problems.push('Nothing was removed.');
   if (needsYes) problems.push('Nothing was removed. Add --yes to remove these.');
   const notice = problems.join('\ngrove: ') || undefined;
-  return { data: r, text, notice, exitCode: r.failed.length ? 1 : 0 };
+  const codes = new Set(r.failed.map((f) => f.code));
+  const same = r.aborted && codes.size === 1 ? EXIT[[...codes][0]] : undefined;
+  return { data: r, text, notice, exitCode: r.failed.length ? same ?? 1 : 0 };
 }
 
 // A bare query: print the match path for the shell function to jump to.
