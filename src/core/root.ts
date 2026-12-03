@@ -1,6 +1,6 @@
 import { loadConfig } from './config.js';
 import { gitOk, listWorktrees } from './git.js';
-import type { Env } from './grove.js';
+import type { Env } from './env.js';
 
 export interface RootResult {
   path: string;

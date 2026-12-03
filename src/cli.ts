@@ -5,7 +5,7 @@ import { configPath } from './core/config.js';
 import { GroveError, toGroveError } from './core/errors.js';
 import { basename } from 'node:path';
 import { createWorktree } from './core/create.js';
-import { findPath, listAll, scan, setup, FoundWorktree } from './core/grove.js';
+import { findPath, listAll, scan, setup, Worktree } from './core/grove.js';
 import { removeWorktree } from './core/remove.js';
 import { setupRun } from './core/steps.js';
 import { mainCheckout } from './core/root.js';
@@ -125,13 +125,13 @@ async function bareQuery(values: Values, command: string | undefined): Promise<O
     return { data: r, text: r.path };
   } catch (e) {
     if (!person || !(e instanceof GroveError) || e.code !== 'many_matches') throw e;
-    const r = pick(e.data!.matches as FoundWorktree[]);
+    const r = pick(e.data!.matches as Worktree[]);
     return { data: r, text: r.path };
   }
 }
 
 // One line per worktree: repo, branch, path, tab-separated.
-function formatList(list: FoundWorktree[]): string {
+function formatList(list: Worktree[]): string {
   return list.map((w) => [basename(w.repo), w.branch ?? '(detached)', w.path].join('\t')).join('\n');
 }
 
@@ -147,7 +147,7 @@ async function cliMain(): Promise<void> {
     else {
       console.error(`grove: ${err.message}`);
       // Exit 2: the list goes to stdout so agents can read it.
-      if (err.code === 'many_matches') console.log(formatList(err.data!.matches as FoundWorktree[]));
+      if (err.code === 'many_matches') console.log(formatList(err.data!.matches as Worktree[]));
     }
     process.exitCode = EXIT[err.code] ?? 1;
   }

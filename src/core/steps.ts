@@ -6,20 +6,19 @@ import { dirname, isAbsolute, join, sep } from 'node:path';
 import { loadConfig } from './config.js';
 import type { Config } from './config.js';
 import { GroveError } from './errors.js';
-import { findPath, isMainCheckout } from './grove.js';
-import type { Env } from './grove.js';
+import type { Env } from './env.js';
+import { findPath } from './search.js';
+import { isMainCheckout } from './worktree.js';
+import type { Worktree } from './worktree.js';
 import { repoSetting } from './settings.js';
 
 export type StepResult =
   | { type: 'copy'; pattern: string; ok: true; files: string[] }
   | { type: 'run'; command: string; ok: boolean; exitCode: number | null };
 
-export interface StepContext {
+/** The worktree to set up (path), in its repo's main checkout (repo). */
+export interface StepContext extends Worktree {
   cfg: Config;
-  /** Main checkout of the repo. */
-  repo: string;
-  /** The worktree to set up. */
-  path: string;
   branch: string;
 }
 
@@ -112,10 +111,7 @@ export async function runSteps(ctx: StepContext): Promise<StepResult[]> {
   return results;
 }
 
-export interface SetupRunResult {
-  path: string;
-  branch: string | null;
-  repo: string;
+export interface SetupRunResult extends Worktree {
   steps: StepResult[];
 }
 

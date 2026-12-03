@@ -1,7 +1,10 @@
 // Remove a worktree. All safety rules live here so every adapter (CLI, MCP) shares them.
 import { GroveError } from './errors.js';
-import { findPath, isMainCheckout, FoundWorktree } from './grove.js';
-import type { Env, SearchOptions } from './grove.js';
+import type { Env } from './env.js';
+import { findPath } from './search.js';
+import type { SearchOptions } from './search.js';
+import { isMainCheckout } from './worktree.js';
+import type { Worktree } from './worktree.js';
 import { git, gitOk, listWorktrees } from './git.js';
 
 export interface RemoveOptions extends SearchOptions {
@@ -12,7 +15,7 @@ export interface RemoveOptions extends SearchOptions {
 }
 
 export interface RemoveResult {
-  removed: FoundWorktree;
+  removed: Worktree;
   branchDeleted: boolean;
   /** Why the branch was kept when `deleteBranch` was asked; else null. */
   note: string | null;

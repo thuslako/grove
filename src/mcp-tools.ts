@@ -1,7 +1,7 @@
 // MCP tool table: thin wrappers over the core (core functions). No search logic here.
 import { createWorktree } from './core/create.js';
 import { toGroveError } from './core/errors.js';
-import { Env, FoundWorktree, findPath, listAll } from './core/grove.js';
+import { Env, Worktree, findPath, listAll } from './core/grove.js';
 import { removeWorktree } from './core/remove.js';
 import { mainCheckout } from './core/root.js';
 
@@ -79,7 +79,7 @@ export const tools: Tool[] = [
       additionalProperties: false,
     },
     async run(env, args) {
-      const worktrees: FoundWorktree[] = await listAll(env, str(args, 'query'), { repo: str(args, 'repo') });
+      const worktrees: Worktree[] = await listAll(env, str(args, 'query'), { repo: str(args, 'repo') });
       return ok({ worktrees });
     },
   },

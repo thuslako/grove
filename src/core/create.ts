@@ -3,11 +3,12 @@ import { loadConfig } from './config.js';
 import type { Config } from './config.js';
 import { GroveError } from './errors.js';
 import { git, gitOk, listWorktrees } from './git.js';
-import { addRepo } from './grove.js';
-import type { Env } from './grove.js';
+import { addRepo } from './search.js';
+import type { Env } from './env.js';
 import { repoSetting } from './settings.js';
 import { runSteps } from './steps.js';
 import type { StepResult } from './steps.js';
+import type { Worktree } from './worktree.js';
 
 export interface CreateOptions {
   /** Limit to this repo (a path); default is the repo of `env.cwd`. */
@@ -16,11 +17,8 @@ export interface CreateOptions {
   fetch?: boolean;
 }
 
-export interface CreateResult {
-  path: string;
+export interface CreateResult extends Worktree {
   branch: string;
-  /** Main checkout path of the repo. */
-  repo: string;
   /** True when this call made the worktree; false when it already existed. */
   created: boolean;
   /** Short human note, set when the worktree already existed. */

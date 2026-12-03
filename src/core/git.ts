@@ -2,7 +2,7 @@
 import { execFile } from 'node:child_process';
 import { GroveError } from './errors.js';
 
-export interface Worktree {
+export interface GitWorktree {
   path: string;
   /** Short branch name, or null for a detached HEAD. */
   branch: string | null;
@@ -28,7 +28,7 @@ export async function gitOk(cwd: string, args: string[]): Promise<boolean> {
   }
 }
 
-function parse(out: string): Worktree[] {
+function parse(out: string): GitWorktree[] {
   return out
     .split('\n\n')
     .filter((block) => block.trim())
@@ -41,6 +41,6 @@ function parse(out: string): Worktree[] {
 }
 
 /** Ask git for a repo's worktrees (ADR 0001). The first entry is the main checkout. Callers can run many in parallel. */
-export async function listWorktrees(repo: string): Promise<Worktree[]> {
+export async function listWorktrees(repo: string): Promise<GitWorktree[]> {
   return parse(await git(repo, ['worktree', 'list', '--porcelain']));
 }

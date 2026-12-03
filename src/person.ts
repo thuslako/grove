@@ -2,7 +2,7 @@
 import { readSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { GroveError } from './core/errors.js';
-import type { FoundWorktree } from './core/grove.js';
+import type { Worktree } from './core/grove.js';
 import { leafHeader } from './art.js';
 
 /** Person mode: TTY on stdin and stdout, no --json. GROVE_FORCE_TTY=1 forces it (tests, shell function). */
@@ -40,7 +40,7 @@ export function ask(question: string, fallback?: string): string {
 }
 
 /** Numbered pick list on stderr. Returns the chosen worktree; empty or bad input cancels. */
-export function pick(list: FoundWorktree[]): FoundWorktree {
+export function pick(list: Worktree[]): Worktree {
   const header = leafHeader(); // static leaf and title; empty when art is off
   if (header) process.stderr.write(header + '\n');
   list.forEach((w, i) => {
