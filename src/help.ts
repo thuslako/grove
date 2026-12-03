@@ -24,11 +24,16 @@ export const SHAPES = {
   createExisting: { version: 1, ...WT, created: false, steps: [], note: 'Branch ... already has a worktree.' },
   setupRun: { version: 1, ...WT, steps: [COPY_STEP, RUN_STEP] },
   rm: { version: 1, removed: WT, branchDeleted: false, note: 'Branch ... kept: not merged into main.' },
+  rmMany: {
+    version: 1, dryRun: false, aborted: false,
+    removed: [{ query: '...', ...WT, branchDeleted: false, note: null }],
+    failed: [{ query: '...', code: 'no_match', message: '...', matches: [WT] }],
+  },
   root: { version: 1, path: '...', inRepo: true },
   scan: { version: 1, repos: ['...'] },
   setup: { version: 1, configPath: '...', projectsFolder: '...', groveRoot: '...', repos: ['...'], warnings: [] },
   init: { version: 1, script: '...' },
-  version: { version: 1, grove: '0.1.0' },
+  version: { version: 1, grove: '0.2.0' },
   error: { version: 1, code: 'no_match', message: '...' },
   manyMatches: { version: 1, code: 'many_matches', message: '...', matches: [WT] },
   mcpFindWorktree: { version: 1, worktree: WT },
@@ -39,12 +44,15 @@ const JSON_SHAPES = {
   shapes: SHAPES,
   errorCodes: [...ERROR_CODES],
   manyMatches: 'Exit 2 is code many_matches and adds "matches": a list of {path, branch, repo}.',
+  rmMany: 'rm with several queries, or --merged, prints the rmMany shape. Every query is resolved first: if any is no_match or many_matches, nothing is removed (aborted: true) and failed lists every problem. A dirty worktree or main checkout is a failed entry; the others are still removed. Any failed entry is exit 1. matches is set only for many_matches. A single query keeps the rm shape. --merged without --yes (or with --dry-run) removes nothing: dryRun is true and removed lists what would go.',
   note: 'rm: with --delete-branch, a kept branch is still success: branchDeleted is false and note says why. create: note is set only when the worktree already existed. MCP: find_worktree nests the worktree under "worktree"; the CLI path result is flat. Other MCP tools return the CLI shapes.',
 };
 
 const NOTES = [
   'Never prompt without a TTY. Agent mode fails at once instead of asking.',
   'Your shell may not keep a cd between commands. Use grove path, not a bare `grove <query>`.',
+  'A query can also be a worktree path, absolute or relative to the cwd.',
+  'Remove many: grove rm <q1> <q2> ..., or grove rm --merged --yes. --merged lists only until you add --yes. Never prompts.',
   'Narrow a query with --repo <path>. A query is a branch or folder token, such as 234 or work-234.',
   'Setup step output goes to stderr. Stdout stays the path or the JSON.',
 ];

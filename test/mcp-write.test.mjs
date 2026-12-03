@@ -133,6 +133,33 @@ test('remove_worktree: many matches and no match are error results; missing quer
   await mcp.close();
 });
 
+test('remove_worktree with queries removes many; isError is true when any failed', async () => {
+  const { w, wt } = fixture({ x: ['a', 'work-20'], y: ['a', 'work-21'] });
+  writeFileSync(join(wt.y, 'dirty.txt'), 'x');
+  const mcp = startMcp(w);
+  const r = await call(mcp, 'remove_worktree', { queries: ['work-20', 'work-21'] });
+  const s = r.result.structuredContent;
+  assert.equal(r.result.isError, true);
+  assert.deepEqual(s.removed.map((x) => x.branch), ['work-20']);
+  assert.deepEqual(s.failed.map((x) => x.code), ['dirty']);
+  assert.ok(!existsSync(wt.x) && existsSync(wt.y));
+  assert.equal((await call(mcp, 'remove_worktree', { query: 'a', queries: ['b'] })).error.code, -32602);
+  assert.equal((await call(mcp, 'remove_worktree', { queries: [1] })).error.code, -32602);
+  await mcp.close();
+});
+
+test('remove_worktree with merged lists first and removes only with yes', async () => {
+  const { w, wt } = fixture({ x: ['a', 'work-22'] });
+  const mcp = startMcp(w);
+  const dry = await call(mcp, 'remove_worktree', { merged: true, repo: w.projects + '/alpha' });
+  assert.equal(dry.result.structuredContent.dryRun, true);
+  assert.ok(existsSync(wt.x));
+  const real = await call(mcp, 'remove_worktree', { merged: true, yes: true, repo: w.projects + '/alpha' });
+  assert.equal(real.result.structuredContent.dryRun, false);
+  assert.ok(!existsSync(wt.x));
+  await mcp.close();
+});
+
 test('create_worktree: a ping during a slow setup step is answered before the step ends', async () => {
   const { w, a } = fixture();
   grove(a, { run: ['sleep 2'] });

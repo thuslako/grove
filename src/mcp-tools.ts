@@ -2,7 +2,7 @@
 import { createWorktree } from './core/create.js';
 import { toGroveError } from './core/errors.js';
 import { Env, Worktree, findPath, listAll } from './core/grove.js';
-import { removeWorktree } from './core/remove.js';
+import { removeMany, removeMerged, removeWorktree } from './core/remove.js';
 import { mainCheckout } from './core/root.js';
 
 /** Wrong argument shape. The server turns this into JSON-RPC error -32602. */
@@ -28,6 +28,13 @@ function str(args: Record<string, unknown>, key: string, required = false): stri
     return undefined;
   }
   if (typeof v !== 'string' || (required && !v)) throw new BadParams(`"${key}" must be a${required ? ' non-empty' : ''} string.`);
+  return v;
+}
+
+function strList(args: Record<string, unknown>, key: string): string[] | undefined {
+  const v = args[key];
+  if (v === undefined || v === null) return undefined;
+  if (!Array.isArray(v) || v.some((x) => typeof x !== 'string' || !x)) throw new BadParams(`"${key}" must be a list of non-empty strings.`);
   return v;
 }
 
@@ -126,24 +133,42 @@ export const tools: Tool[] = [
   {
     name: 'remove_worktree',
     description:
-      'Remove one worktree that matches a query (same rules as grove rm). Refuses a main checkout, and a worktree with ' +
-      'uncommitted changes unless force is true. delete_branch deletes the branch only if it is merged. ' +
-      'Several matches or none: error result.',
+      'Remove worktrees (same rules as grove rm). Give one of: query (one worktree; result has removed, branchDeleted, note), ' +
+      'queries (many: every query is resolved first and nothing is removed if any has no match or many matches), or ' +
+      'merged:true (every clean linked worktree whose branch is merged into the default branch; it only lists unless yes:true). ' +
+      'The many forms return {aborted, dryRun, removed[], failed[]}; isError is true when failed is not empty. ' +
+      'Refuses a main checkout, and a worktree with uncommitted changes unless force is true. ' +
+      'delete_branch deletes the branch only if it is merged into the default branch.',
     inputSchema: {
       type: 'object',
       properties: {
-        query: { type: 'string', description: 'Text to match.' },
+        query: { type: 'string', description: 'Text to match: a branch or folder token, or a worktree path.' },
+        queries: { type: 'array', items: { type: 'string' }, description: 'Several queries; removes each worktree.' },
+        merged: { type: 'boolean', description: 'Select every merged, clean linked worktree. Lists only unless yes is true.' },
+        yes: { type: 'boolean', description: 'With merged: really remove. Without it, merged only lists.' },
+        dry_run: { type: 'boolean', description: 'With merged: list only, even with yes.' },
         repo: repoProp,
         force: { type: 'boolean', description: 'Remove even with uncommitted changes.' },
         delete_branch: { type: 'boolean', description: 'Also delete the branch if merged.' },
       },
-      required: ['query'],
       additionalProperties: false,
     },
     async run(env, args) {
-      const query = str(args, 'query', true)!;
+      const query = str(args, 'query');
+      const queries = strList(args, 'queries');
+      const merged = bool(args, 'merged');
+      if ([query !== undefined, queries !== undefined, merged === true].filter(Boolean).length !== 1) {
+        throw new BadParams('Give exactly one of "query", "queries" or "merged".');
+      }
+      if (query === '' || queries?.length === 0) throw new BadParams('The query must not be empty.');
       const opts = { repo: str(args, 'repo'), force: bool(args, 'force'), deleteBranch: bool(args, 'delete_branch') };
-      return ok({ ...(await removeWorktree(env, query, opts)) });
+      if (queries || merged) {
+        const r = merged
+          ? await removeMerged(env, { ...opts, dryRun: bool(args, 'dry_run') || !bool(args, 'yes') })
+          : await removeMany(env, queries!, opts);
+        return { data: { version: 1, ...r }, isError: r.failed.length > 0 };
+      }
+      return ok({ ...(await removeWorktree(env, query!, opts)) });
     },
   },
 ];
