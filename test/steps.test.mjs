@@ -37,8 +37,8 @@ test('user config overrides copy and run per repo; override wins', () => {
   const { w, a } = fixture();
   writeFileSync(join(a, '.env'), 'A=1');
   writeFileSync(join(a, 'other'), 'O');
-  grove(a, { copy: ['.env'], run: ['touch from-file'] });
-  w.updateConfig((c) => { c.overrides = { [a]: { copy: ['other'], run: ['touch from-user'] } }; });
+  grove(a, { copy: ['.env'], run: [': > from-file'] });
+  w.updateConfig((c) => { c.overrides = { [a]: { copy: ['other'], run: [': > from-user'] } }; });
   assert.equal(w.run(['create', 'work-3'], { cwd: a }).code, 0);
   const p = wtPath(w, 'work-3');
   assert.ok(existsSync(join(p, 'other')));
@@ -49,7 +49,7 @@ test('user config overrides copy and run per repo; override wins', () => {
 
 test('an empty user override list turns that key off', () => {
   const { w, a } = fixture();
-  grove(a, { run: ['touch from-file'] });
+  grove(a, { run: [': > from-file'] });
   w.updateConfig((c) => { c.overrides = { [a]: { run: [] } }; });
   assert.equal(w.run(['create', 'work-3b'], { cwd: a }).code, 0);
   assert.ok(!existsSync(join(wtPath(w, 'work-3b'), 'from-file')));
@@ -58,7 +58,7 @@ test('an empty user override list turns that key off', () => {
 test('steps do not run when the worktree already existed', () => {
   const { w, a } = fixture();
   assert.equal(w.run(['create', 'work-4'], { cwd: a }).code, 0);
-  grove(a, { run: ['touch late'] });
+  grove(a, { run: [': > late'] });
   const r = w.run(['create', 'work-4'], { cwd: a });
   assert.equal(r.code, 0);
   assert.ok(!existsSync(join(wtPath(w, 'work-4'), 'late')));
@@ -66,7 +66,7 @@ test('steps do not run when the worktree already existed', () => {
 
 test('a failed step keeps the worktree, names the step, exits 1, prints no path', () => {
   const { w, a } = fixture();
-  grove(a, { run: ['touch first', 'exit 7', 'touch never'] });
+  grove(a, { run: [': > first', 'exit 7', ': > never'] });
   const r = w.run(['create', 'work-5'], { cwd: a });
   const p = wtPath(w, 'work-5');
   assert.equal(r.code, 1);
@@ -151,7 +151,7 @@ test('setup-run refuses a main checkout when the config lists the repo through a
   const link = join(w.base, 'link');
   symlinkSync(w.projects, link);
   w.updateConfig((cfg) => { cfg.repos = [a.replace(w.projects, link)]; });
-  grove(a, { run: ['touch ran-here'] });
+  grove(a, { run: [': > ran-here'] });
   const r = w.run(['setup-run', 'main', '--json'], { cwd: w.base });
   assert.equal(JSON.parse(r.stdout).code, 'main_checkout');
   assert.ok(!existsSync(join(a, 'ran-here')), 'steps ran in the main checkout');

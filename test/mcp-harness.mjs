@@ -1,7 +1,6 @@
 import { spawn } from 'node:child_process';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { childEnv } from './env.mjs';
 
 const BIN = join(dirname(fileURLToPath(import.meta.url)), '..', 'dist', 'cli.js');
 
@@ -17,7 +16,7 @@ export const meta = {
 export function startMcp(world, opts = {}) {
   const child = spawn(process.execPath, [BIN, 'mcp'], {
     cwd: opts.cwd ?? world.base,
-    env: childEnv({ GROVE_CONFIG: world.config }),
+    env: world.env({ GROVE_CONFIG: world.config }),
     stdio: ['pipe', 'pipe', 'pipe'],
   });
   const lines = []; // every stdout line, parsed (a non-JSON line throws in the test)

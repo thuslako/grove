@@ -135,7 +135,7 @@ test('remove_worktree: many matches and no match are error results; missing quer
 
 test('create_worktree: a ping during a slow setup step is answered before the step ends', async () => {
   const { w, a } = fixture();
-  grove(a, { run: ['sleep 2'] });
+  grove(a, { run: ['node -e "setTimeout(() => {}, 2000)"'] });
   const mcp = startMcp(w);
   const create = call(mcp, 'create_worktree', { name: 'work-12', repo: a, no_fetch: true });
   await new Promise((r) => setTimeout(r, 300)); // let the server reach the slow step

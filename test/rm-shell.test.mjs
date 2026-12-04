@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fixture } from './harness.mjs';
 import { runShell, shellInstalled } from './shell-harness.mjs';
@@ -21,7 +21,7 @@ for (const sh of ['zsh', 'bash']) {
   t(`${sh}: rm from a subfolder of the removed worktree also moves to the main checkout`, () => {
     const { w, a, wt } = fixture(specs);
     const sub = join(wt.one, 'sub');
-    runShell(w, sh, `mkdir -p "${sub}"`);
+    mkdirSync(sub, { recursive: true });
     const r = runShell(w, sh, `${init}; grove rm feat-one --force; pwd`, { cwd: sub });
     assert.ok(r.stdout.endsWith(`${a}\n`), r.stdout + r.stderr);
   });

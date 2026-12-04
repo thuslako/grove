@@ -5,7 +5,6 @@ import { closeSync, existsSync, openSync, readFileSync, writeFileSync } from 'no
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { makeWorld } from './harness.mjs';
-import { childEnv } from './env.mjs';
 
 // A real pty from the macOS `script` tool (a system tool, not a dependency).
 // Skipped where it is missing or has other flags.
@@ -17,7 +16,7 @@ const strip = (s) => s.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '');
 // files on its stdio (a socket fails), so stdin and the output are files. It sends an
 // end-of-file character when stdin ends; that counts as a key too.
 function setupInPty(w, keys) {
-  const env = childEnv({ GROVE_CONFIG: w.config, CI: '', GROVE_NO_ART: '', GROVE_FORCE_TTY: '', NO_COLOR: '1' });
+  const env = w.env({ GROVE_CONFIG: w.config, CI: '', GROVE_NO_ART: '', GROVE_FORCE_TTY: '', NO_COLOR: '1' });
   const args = ['-q', '/dev/null', process.execPath, BIN, 'setup', '--projects', w.projects, '--root', w.root];
   const keyFile = join(w.base, 'keys');
   const outFile = join(w.base, 'out');
