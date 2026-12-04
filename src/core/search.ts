@@ -1,11 +1,12 @@
-import { basename } from 'node:path';
+import { homedir } from 'node:os';
+import { basename, join, resolve } from 'node:path';
 import { loadConfig } from './config.js';
 import type { Config } from './config.js';
 import type { Env } from './env.js';
 import { GroveError } from './errors.js';
 import { listWorktrees, listWorktreesIn } from './git.js';
 import type { GitWorktree } from './git.js';
-import { rankWorktree } from './match.js';
+import { RANK, rankWorktree } from './match.js';
 import { realOrSame } from './repos.js';
 import { addRepo, scan } from './scan.js';
 import { repoSetting } from './settings.js';
@@ -20,26 +21,35 @@ interface Hit extends Worktree {
   rank: number;
 }
 
-function rankHits(cfg: Config, repo: string, trees: GitWorktree[], query: string): Hit[] {
+/** A query is a path only when it has a slash or starts with `.` or `~`; `foo` stays a name. Resolved against the cwd. */
+function asPath(env: Env, query: string): string | undefined {
+  if (!/[/\\]/.test(query) && !/^[.~]/.test(query)) return undefined;
+  const expanded = query === '~' || query.startsWith('~/') ? join(homedir(), query.slice(1)) : query;
+  return realOrSame(resolve(env.cwd, expanded));
+}
+
+function rankHits(cfg: Config, repo: string, trees: GitWorktree[], query: string, abs: string | undefined): Hit[] {
   const prefix = repoSetting(cfg, repo, 'ticketPrefix');
   const q = prefix && /^\d+$/.test(query) ? `${prefix}-${query}` : query;
   const hits: Hit[] = [];
   for (const w of trees) {
     const names = w.branch ? [w.branch, basename(w.path)] : [basename(w.path)];
-    const rank = rankWorktree(names, q);
+    // A query that is the worktree's own path (absolute, or relative to the cwd) beats any name match.
+    const rank = abs !== undefined && realOrSame(w.path) === abs ? RANK.path : rankWorktree(names, q);
     if (rank !== null) hits.push({ path: w.path, branch: w.branch, repo, rank });
   }
   return hits;
 }
 
-async function matchesIn(cfg: Config, repos: string[], query: string): Promise<Hit[]> {
+async function matchesIn(cfg: Config, repos: string[], query: string, abs: string | undefined): Promise<Hit[]> {
   const lists = await listWorktreesIn(repos);
-  return lists.flatMap(({ repo, trees }) => rankHits(cfg, repo, trees, query)).sort((a, b) => a.rank - b.rank);
+  return lists.flatMap(({ repo, trees }) => rankHits(cfg, repo, trees, query, abs)).sort((a, b) => a.rank - b.rank);
 }
 
 /** Search order: `--repo` only; else the current repo, then all known repos; outside a repo, all. */
 async function search(env: Env, cfg: Config, query: string, only?: string): Promise<Hit[]> {
-  if (only) return matchesIn(cfg, [only], query);
+  const abs = asPath(env, query);
+  if (only) return matchesIn(cfg, [only], query, abs);
   // One git call for the current repo: its list also names the main checkout.
   let trees: GitWorktree[] | undefined;
   try {
@@ -50,10 +60,10 @@ async function search(env: Env, cfg: Config, query: string, only?: string): Prom
   const current = trees && realOrSame(trees[0].path);
   // The current repo comes first even when it is not in the config.
   if (trees && current) {
-    const here = rankHits(cfg, current, trees, query).sort((a, b) => a.rank - b.rank);
+    const here = rankHits(cfg, current, trees, query, abs).sort((a, b) => a.rank - b.rank);
     if (here.length) return here;
   }
-  return matchesIn(cfg, cfg.repos, query);
+  return matchesIn(cfg, cfg.repos, query, abs);
 }
 
 /** Matches in rank order. No match: one rescan, then a `no_match` error. */

@@ -77,6 +77,25 @@ test('path without a query exits 1', () => {
   assert.equal(w.run(['path']).code, 1);
 });
 
+test('path accepts a worktree absolute path, with a trailing slash, or relative to the cwd', () => {
+  const { w, wtB } = fixture();
+  assert.equal(w.run(['path', wtB]).stdout, wtB + '\n');
+  assert.equal(w.run(['path', wtB + '/']).stdout, wtB + '\n');
+  assert.equal(w.run(['path', './fix-login'], { cwd: join(wtB, '..') }).stdout, wtB + '\n');
+  assert.equal(w.run(['path', '.'], { cwd: wtB }).stdout, wtB + '\n');
+});
+
+test('path: a bare name is a name match even when it also names a folder in the cwd', () => {
+  const { w, a } = fixture();
+  const dir = join(w.root, 'alpha');
+  const byFolder = w.addWorktree(a, 'bar', join(dir, 'foo'));
+  const byBranch = w.addWorktree(a, 'foo', join(dir, 'baz'));
+  w.setup();
+  assert.equal(w.run(['path', 'foo', '--repo', a], { cwd: dir }).code, 2);
+  assert.equal(w.run(['path', './foo', '--repo', a], { cwd: dir }).stdout, byFolder + '\n');
+  assert.equal(w.run(['path', 'baz', '--repo', a], { cwd: dir }).stdout, byBranch + '\n');
+});
+
 test('path finds a worktree of the current repo even when the repo is not in the config', () => {
   const { w } = fixture();
   const solo = w.makeRepo('solo', join(w.base, 'elsewhere'));

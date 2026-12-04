@@ -45,6 +45,7 @@ test('documented JSON shapes match the live output of every command', () => {
   assertMatches('create', shapes, j(['create', 'work-1', '--repo', a, '--no-fetch']));
   assertMatches('createExisting', shapes, j(['create', 'work-1', '--repo', a, '--no-fetch']));
   assertMatches('manyMatches', shapes, j(['path', 'feat']));
+  assertMatches('rmMany', shapes, j(['rm', 'feat-two', 'nope']));
   assertMatches('rm', shapes, j(['rm', 'feat-two']));
   assertMatches('init', shapes, j(['init', 'zsh']));
   assertMatches('error', shapes, j(['path', 'zzz-none']));
@@ -52,7 +53,7 @@ test('documented JSON shapes match the live output of every command', () => {
 
 test('the README lists the same shapes', () => {
   const { shapes } = world();
-  for (const name of ['path', 'ls', 'create', 'createExisting', 'rm', 'root', 'scan', 'setup', 'setupRun', 'init', 'error', 'manyMatches', 'mcpFindWorktree']) {
+  for (const name of ['path', 'ls', 'create', 'createExisting', 'rm', 'rmMany', 'root', 'scan', 'setup', 'setupRun', 'init', 'error', 'manyMatches', 'mcpFindWorktree']) {
     assert.ok(README.includes(JSON.stringify(shapes[name])), `README misses the ${name} shape`);
   }
 });
