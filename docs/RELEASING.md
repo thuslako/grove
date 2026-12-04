@@ -26,6 +26,7 @@ Publish `@lukundu/grove` to npm. Run the steps in order; each ends with a check.
 - `--otp` takes the 6-digit authenticator code only.
 - Keep access tokens off the command line and out of chat.
 - If a token leaks, revoke it at npmjs.com, Access Tokens, at once.
+- To push changes under `.github/workflows/`, the `gh` login needs the `workflow` scope: run `gh auth refresh -h github.com -s workflow`, then check that `gh auth status` lists it.
 
 ## Rollback
 
