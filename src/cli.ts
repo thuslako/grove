@@ -8,6 +8,7 @@ import { basename } from 'node:path';
 import { readFileSync } from 'node:fs';
 import { createWorktree } from './core/create.js';
 import { findPath, listAll, planSetup, savedFolders, scan, setup, Worktree } from './core/grove.js';
+import type { SetupResult } from './core/grove.js';
 import { removeMany, removeMerged, removeWorktree } from './core/remove.js';
 import { setupRun } from './core/steps.js';
 import { mainCheckout } from './core/root.js';
@@ -79,6 +80,7 @@ type Handled = Exclude<CommandName, 'mcp'>;
 const handlers: Record<Handled, (c: Ctx) => Output | Promise<Output>> = {
   setup({ values }) {
     const person = isPerson(Boolean(values.json));
+    shellFlag = values.shell;
     // A rerun that names neither folder reuses the saved config.
     const saved = !values.projects && !values.root ? savedFolders(env) : undefined;
     const folders = saved ?? (person ? askSetup(values) : values);
@@ -96,16 +98,10 @@ const handlers: Record<Handled, (c: Ctx) => Output | Promise<Output>> = {
         if (!values.json) console.error(`grove: not editing ${changes.map((p) => p.target).join(', ')}: pass --yes to allow it.`);
       }
     }
+    // A failed integration throws setup_incomplete after everything ran; cliMain prints its result.
     const r = person ? growTree(() => setup(env, { ...input, approve, unapprovedReason })) : setup(env, { ...input, approve, unapprovedReason });
     if (!values.json) for (const w of r.warnings) console.error(`grove: warning: ${w}`);
-    const lines = r.integrations.map((i) => `${i.name}${i.platform ? ` (${i.platform})` : ''}: ${i.status}${i.target ? ` ${i.target}` : ''}${i.reason ? ` (${i.reason})` : ''}`);
-    const shell = r.integrations.find((i) => i.name === 'shell');
-    const hint = shell?.status === 'added' ? 'Open a new terminal to use it.' : shell?.status === 'skipped' ? rcHint(values.shell ?? env.shell) : '';
-    const failed = r.integrations.some((i) => i.status === 'failed');
-    return {
-      data: r, exitCode: failed ? 1 : undefined,
-      text: [`Saved config to ${r.configPath}`, `Found ${r.repos.length} repos`, ...lines, hint].filter(Boolean).join('\n'),
-    };
+    return { data: r, text: setupText(r, values.shell) };
   },
   scan() {
     const r = scan(env);
@@ -196,6 +192,17 @@ async function bareQuery(values: Values, command: string | undefined): Promise<O
   }
 }
 
+let shellFlag: string | undefined;
+
+// The setup summary. Failed integrations are left out: the setup_incomplete message lists them once, with reasons.
+function setupText(r: SetupResult, shellFlag?: string): string {
+  const lines = r.integrations.filter((i) => i.status !== 'failed')
+    .map((i) => `${i.name}${i.platform ? ` (${i.platform})` : ''}: ${i.status}${i.target ? ` ${i.target}` : ''}${i.reason ? ` (${i.reason})` : ''}`);
+  const shell = r.integrations.find((i) => i.name === 'shell');
+  const hint = shell?.status === 'added' ? 'Open a new terminal to use it.' : shell?.status === 'skipped' ? rcHint(shellFlag ?? env.shell) : '';
+  return [`Saved config to ${r.configPath}`, `Found ${r.repos.length} repos`, ...lines, hint].filter(Boolean).join('\n');
+}
+
 // One line per worktree: repo, branch, path, tab-separated.
 function formatList(list: Worktree[]): string {
   return list.map((w) => [basename(w.repo), w.branch ?? '(detached)', w.path].join('\t')).join('\n');
@@ -212,6 +219,11 @@ async function cliMain(): Promise<void> {
     const err = toGroveError(e);
     if (json) console.log(JSON.stringify({ version: 1, code: err.code, message: err.message, ...err.data }));
     else {
+      if (err.code === 'setup_incomplete') {
+        const r = err.data as unknown as SetupResult;
+        for (const w of r.warnings) console.error(`grove: warning: ${w}`);
+        console.log(setupText(r, shellFlag));
+      }
       console.error(`grove: ${err.message}`);
       // Exit 2: the list goes to stdout so agents can read it.
       if (err.code === 'many_matches') console.log(formatList(err.data!.matches as Worktree[]));
