@@ -97,20 +97,55 @@ test('--no-shell skips the shell and touches no rc file', () => {
   assert.equal(existsSync(rc(w, '.zshrc')), false);
 });
 
-test('no TTY and no --yes: fails at once, changes nothing, names --yes and --no-shell', () => {
+test('no TTY and no --yes: saves the config, skips the shell with "needs --yes", exits 0', () => {
   const w = makeWorld();
-  const r = w.run(flags(w));
-  assert.equal(r.code, 1);
-  assert.match(r.stderr, /--yes/);
-  assert.match(r.stderr, /--no-shell/);
+  const r = w.run([...flags(w), '--json']);
+  assert.equal(r.code, 0, r.stderr);
+  assert.equal(shellEntry(r).status, 'skipped');
+  assert.equal(shellEntry(r).reason, 'needs --yes');
   assert.equal(existsSync(rc(w, '.zshrc')), false);
-  assert.equal(w.configExists(), false);
+  assert.equal(w.configExists(), true);
 });
 
-test('no TTY and no --yes is fine when the line is already there', () => {
+test('no TTY and no --yes: stderr hints at --yes in text mode', () => {
+  const w = makeWorld();
+  const r = w.run(flags(w));
+  assert.equal(r.code, 0, r.stderr);
+  assert.match(r.stderr, /--yes/);
+});
+
+test('ZDOTDIR set: zsh writes $ZDOTDIR/.zshrc and not ~/.zshrc', () => {
+  const w = makeWorld();
+  const z = join(w.base, 'zdot');
+  mkdirSync(z);
+  const r = w.run([...flags(w), '--yes', '--json'], { env: { ZDOTDIR: z } });
+  assert.equal(shellEntry(r).target, join(z, '.zshrc'));
+  assert.ok(readFileSync(join(z, '.zshrc'), 'utf8').includes(LINE));
+  assert.equal(existsSync(rc(w, '.zshrc')), false);
+});
+
+test('ZDOTDIR set: the duplicate check reads $ZDOTDIR/.zshrc, and a ~/.zshrc line does not count', () => {
+  const w = makeWorld();
+  const z = join(w.base, 'zdot');
+  mkdirSync(z);
+  writeFileSync(join(z, '.zshrc'), LINE + '\n');
+  assert.equal(shellEntry(w.run([...flags(w), '--yes', '--json'], { env: { ZDOTDIR: z } })).status, 'present');
+  const w2 = makeWorld();
+  mkdirSync(join(w2.base, 'zdot'));
+  writeFileSync(rc(w2, '.zshrc'), LINE + '\n');
+  assert.equal(shellEntry(w2.run([...flags(w2), '--yes', '--json'], { env: { ZDOTDIR: join(w2.base, 'zdot') } })).status, 'added');
+});
+
+test('ZDOTDIR does not affect bash', () => {
+  const w = makeWorld();
+  const r = w.run([...flags(w), '--yes', '--shell', 'bash', '--json'], { env: { ZDOTDIR: join(w.base, 'zdot') } });
+  assert.equal(shellEntry(r).target, rc(w, '.bashrc'));
+});
+
+test('no TTY and no --yes reports present when the line is already there', () => {
   const w = makeWorld();
   writeFileSync(rc(w, '.zshrc'), LINE + '\n');
-  assert.equal(w.run(flags(w)).code, 0);
+  assert.equal(shellEntry(w.run([...flags(w), '--json'])).status, 'present');
 });
 
 test('on a terminal grove asks first; yes adds the line', () => {

@@ -8,4 +8,6 @@ export interface Env {
   shell?: string;
   /** `process.platform`, or GROVE_OS when set (tests use it to pose as macOS). */
   os: string;
+  /** $ZDOTDIR, where zsh reads .zshrc when set. */
+  zdotdir?: string;
 }

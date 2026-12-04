@@ -12,6 +12,8 @@ export interface SetupInput extends IntegrationOptions {
   root?: string;
   /** The user agreed to every change the plans make (`--yes`, or an answer on a terminal). */
   approve?: boolean;
+  /** The reason reported for an edit that was not approved. */
+  unapprovedReason?: string;
 }
 
 export interface SetupResult {
@@ -63,7 +65,7 @@ export function setup(env: Env, input: SetupInput): SetupResult {
   const repos = findRepos(projectsFolder);
   const cfg: Config = { version: 1, projectsFolder, groveRoot, repos };
   saveConfig(env.configPath, cfg);
-  const integrations = applyIntegrations(plans, Boolean(input.approve));
+  const integrations = applyIntegrations(plans, Boolean(input.approve), input.unapprovedReason);
   return {
     configPath: env.configPath, projectsFolder, groveRoot, repos,
     warnings: [...icloudWarnings(groveRoot), ...planWarnings(plans)],

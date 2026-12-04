@@ -47,12 +47,12 @@ export function planIntegrations(env: Env, opts: IntegrationOptions): Plan[] {
 }
 
 /** Apply the plans. An `add` is written only when `approved`; otherwise it is skipped. */
-export function applyIntegrations(plans: Plan[], approved: boolean): Integration[] {
+export function applyIntegrations(plans: Plan[], approved: boolean, whyNot = 'declined'): Integration[] {
   return plans.map((p) => {
     if (p.action === 'present') return { name: p.name, status: 'present', target: p.target };
     if (p.action === 'fail') return { name: p.name, status: 'failed', target: p.target, reason: p.reason };
     if (p.action === 'skip') return { name: p.name, status: 'skipped', ...(p.target && { target: p.target }), reason: p.reason };
-    if (!approved) return { name: p.name, status: 'skipped', target: p.target, reason: 'not approved' };
+    if (!approved) return { name: p.name, status: 'skipped', target: p.target, reason: whyNot };
     try {
       appendFileSync(p.target!, p.line!);
       return { name: p.name, status: 'added', target: p.target };
@@ -88,7 +88,8 @@ function planShell(env: Env, opts: IntegrationOptions): Plan {
       reason: `cannot tell the shell from $SHELL (${env.shell ?? 'unset'}); pass --shell zsh or --shell bash`,
     };
   }
-  const target = join(env.home, `.${shell}rc`);
+  const dir = shell === 'zsh' && env.zdotdir ? env.zdotdir : env.home;
+  const target = join(dir, `.${shell}rc`);
   const warnings = shell === 'bash' && env.os === 'darwin' ? bashProfileWarnings(env.home) : [];
   let text = '';
   try {

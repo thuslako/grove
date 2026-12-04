@@ -43,9 +43,11 @@ eval "$(grove init zsh)"   # or: grove init bash
 
 | Flag | Effect |
 | --- | --- |
-| `--yes` | Edit the rc file without asking. Without a terminal and without `--yes`, grove changes nothing and fails. |
+| `--yes` | Edit the rc file without asking. Without a terminal and without `--yes`, grove still saves the config but leaves the rc file alone and reports the shell as skipped ("needs --yes"). |
 | `--shell zsh\|bash` | Use this shell instead of the one in `$SHELL`. |
 | `--no-shell` | Leave the rc files alone. |
+
+With `$ZDOTDIR` set, zsh uses `$ZDOTDIR/.zshrc`.
 
 On macOS, bash reads `~/.bash_profile`, not `~/.bashrc`. grove warns when `~/.bash_profile` does not source `~/.bashrc`.
 

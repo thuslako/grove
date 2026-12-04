@@ -22,7 +22,7 @@ import { askSetup, confirm, isPerson, pick, rcHint } from './person.js';
 const EXIT: Record<string, number> = { many_matches: 2, no_match: 3 };
 
 const env = {
-  configPath: configPath(), cwd: process.cwd(), home: homedir(), shell: process.env.SHELL,
+  configPath: configPath(), cwd: process.cwd(), home: homedir(), shell: process.env.SHELL, zdotdir: process.env.ZDOTDIR || undefined,
   os: process.env.GROVE_OS || process.platform,
 };
 
@@ -85,13 +85,17 @@ const handlers: Record<Handled, (c: Ctx) => Output | Promise<Output>> = {
     // Plan first: nothing is changed until the user has agreed to every edit.
     const changes = planSetup(env, input).filter((p) => p.action === 'add');
     let approve = true;
+    let unapprovedReason: string | undefined;
     if (changes.length && !values.yes) {
-      if (!person) {
-        throw new GroveError('usage', `grove setup would edit ${changes.map((p) => p.target).join(', ')} and there is no terminal to ask in. Pass --yes to allow it, or --no-shell to skip it. Nothing was changed.`);
+      if (person) approve = changes.every((p) => confirm(`Add the grove function to ${p.target}?`));
+      else {
+        // No terminal to ask in: change nothing, but still save the config.
+        approve = false;
+        unapprovedReason = 'needs --yes';
+        if (!values.json) console.error(`grove: not editing ${changes.map((p) => p.target).join(', ')}: pass --yes to allow it.`);
       }
-      approve = changes.every((p) => confirm(`Add the grove function to ${p.target}?`));
     }
-    const r = person ? growTree(() => setup(env, { ...input, approve })) : setup(env, { ...input, approve });
+    const r = person ? growTree(() => setup(env, { ...input, approve, unapprovedReason })) : setup(env, { ...input, approve, unapprovedReason });
     if (!values.json) for (const w of r.warnings) console.error(`grove: warning: ${w}`);
     const lines = r.integrations.map((i) => `${i.name}: ${i.status}${i.target ? ` ${i.target}` : ''}${i.reason ? ` (${i.reason})` : ''}`);
     const shell = r.integrations.find((i) => i.name === 'shell');
