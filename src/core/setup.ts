@@ -1,13 +1,17 @@
 import { resolve } from 'node:path';
-import { saveConfig } from './config.js';
+import { loadConfig, saveConfig } from './config.js';
 import type { Config } from './config.js';
 import type { Env } from './env.js';
 import { GroveError } from './errors.js';
+import { applyIntegrations, planIntegrations, planWarnings } from './integrations.js';
+import type { Integration, IntegrationOptions, Plan } from './integrations.js';
 import { findRepos, realFolder } from './repos.js';
 
-export interface SetupInput {
+export interface SetupInput extends IntegrationOptions {
   projects?: string;
   root?: string;
+  /** The user agreed to every change the plans make (`--yes`, or an answer on a terminal). */
+  approve?: boolean;
 }
 
 export interface SetupResult {
@@ -16,6 +20,7 @@ export interface SetupResult {
   groveRoot: string;
   repos: string[];
   warnings: string[];
+  integrations: Integration[];
 }
 
 /** Folders that iCloud Drive syncs. Git worktrees do not belong there. */
@@ -24,17 +29,44 @@ function icloudWarnings(groveRoot: string): string[] {
   return [`The grove root ${groveRoot} is in an iCloud-synced folder. Syncing worktrees can corrupt them; pick a folder iCloud does not sync.`];
 }
 
-export function setup(env: Env, input: SetupInput): SetupResult {
+/** The folders of a saved config, for a rerun that names neither. Undefined when there is none. */
+export function savedFolders(env: Env): { projects: string; root: string } | undefined {
+  try {
+    const cfg = loadConfig(env.configPath);
+    return cfg.projectsFolder && cfg.groveRoot ? { projects: cfg.projectsFolder, root: cfg.groveRoot } : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function requireFolders(input: SetupInput): { projects: string; root: string } {
   if (!input.projects || !input.root) {
     throw new GroveError(
       'usage',
-      'grove setup needs --projects <dir> and --root <dir> when there is no terminal to ask in.',
+      'grove setup needs --projects <dir> and --root <dir> when there is no terminal to ask in and no saved config to reuse.',
     );
   }
-  const projectsFolder = realFolder(input.projects);
-  const groveRoot = resolve(input.root);
+  return { projects: input.projects, root: input.root };
+}
+
+/** What setup would change, without changing anything. Throws on bad input, so the caller can ask first. */
+export function planSetup(env: Env, input: SetupInput): Plan[] {
+  requireFolders(input);
+  return planIntegrations(env, input);
+}
+
+export function setup(env: Env, input: SetupInput): SetupResult {
+  const { projects, root } = requireFolders(input);
+  const plans = planIntegrations(env, input);
+  const projectsFolder = realFolder(projects);
+  const groveRoot = resolve(root);
   const repos = findRepos(projectsFolder);
   const cfg: Config = { version: 1, projectsFolder, groveRoot, repos };
   saveConfig(env.configPath, cfg);
-  return { configPath: env.configPath, projectsFolder, groveRoot, repos, warnings: icloudWarnings(groveRoot) };
+  const integrations = applyIntegrations(plans, Boolean(input.approve));
+  return {
+    configPath: env.configPath, projectsFolder, groveRoot, repos,
+    warnings: [...icloudWarnings(groveRoot), ...planWarnings(plans)],
+    integrations,
+  };
 }

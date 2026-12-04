@@ -35,11 +35,19 @@ To skip the questions:
 grove setup --projects ~/code --root ~/code/.grove
 ```
 
-Add this line to your `~/.zshrc` or `~/.bashrc`. It lets `grove` change your folder.
+`grove setup` also adds this line to your `~/.zshrc` or `~/.bashrc`, so that `grove` can change your folder. It asks first. It never adds the line twice. Run `grove setup` again any time: without `--projects` and `--root` it reuses the saved config.
 
 ```sh
 eval "$(grove init zsh)"   # or: grove init bash
 ```
+
+| Flag | Effect |
+| --- | --- |
+| `--yes` | Edit the rc file without asking. Without a terminal and without `--yes`, grove changes nothing and fails. |
+| `--shell zsh\|bash` | Use this shell instead of the one in `$SHELL`. |
+| `--no-shell` | Leave the rc files alone. |
+
+On macOS, bash reads `~/.bash_profile`, not `~/.bashrc`. grove warns when `~/.bash_profile` does not source `~/.bashrc`.
 
 ## Daily use
 
@@ -136,7 +144,7 @@ Every `--json` result looks like this. A test checks these shapes against the re
 | grove rm (several queries, or --merged) | `{"version":1,"dryRun":false,"aborted":false,"removed":[{"query":"...","path":"...","branch":"...","repo":"...","branchDeleted":false,"note":null}],"failed":[{"query":"...","code":"no_match","message":"...","matches":[{"path":"...","branch":"...","repo":"..."}]}]}` |
 | grove root | `{"version":1,"path":"...","inRepo":true}` |
 | grove scan | `{"version":1,"repos":["..."]}` |
-| grove setup | `{"version":1,"configPath":"...","projectsFolder":"...","groveRoot":"...","repos":["..."],"warnings":[]}` |
+| grove setup | `{"version":1,"configPath":"...","projectsFolder":"...","groveRoot":"...","repos":["..."],"warnings":[],"integrations":[{"name":"shell","status":"added","target":"...","reason":"..."}]}` |
 | grove init | `{"version":1,"script":"..."}` |
 | grove --version | `{"version":1,"grove":"0.2.0"}` |
 | any error | `{"version":1,"code":"no_match","message":"..."}` |

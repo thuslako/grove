@@ -3,10 +3,11 @@
 import { parseArgs } from 'node:util';
 import { configPath } from './core/config.js';
 import { GroveError, toGroveError } from './core/errors.js';
+import { homedir } from 'node:os';
 import { basename } from 'node:path';
 import { readFileSync } from 'node:fs';
 import { createWorktree } from './core/create.js';
-import { findPath, listAll, scan, setup, Worktree } from './core/grove.js';
+import { findPath, listAll, planSetup, savedFolders, scan, setup, Worktree } from './core/grove.js';
 import { removeMany, removeMerged, removeWorktree } from './core/remove.js';
 import { setupRun } from './core/steps.js';
 import { mainCheckout } from './core/root.js';
@@ -15,12 +16,15 @@ import type { RemoveManyResult } from './core/remove.js';
 import type { CommandName } from './commands.js';
 import { agentHelpData, agentHelpText, commandHelp } from './help.js';
 import { growTree } from './art.js';
-import { askSetup, isPerson, pick, rcHint } from './person.js';
+import { askSetup, confirm, isPerson, pick, rcHint } from './person.js';
 
 // Exit codes: 0 success, 1 error, 2 many matches, 3 no match.
 const EXIT: Record<string, number> = { many_matches: 2, no_match: 3 };
 
-const env = { configPath: configPath(), cwd: process.cwd() };
+const env = {
+  configPath: configPath(), cwd: process.cwd(), home: homedir(), shell: process.env.SHELL,
+  os: process.env.GROVE_OS || process.platform,
+};
 
 interface Output {
   data: object;
@@ -39,7 +43,8 @@ function parseFlags(argv: string[]) {
       options: {
         projects: { type: 'string' }, root: { type: 'string' }, json: { type: 'boolean' },
         print: { type: 'boolean' }, repo: { type: 'string' }, 'no-fetch': { type: 'boolean' },
-        force: { type: 'boolean' }, merged: { type: 'boolean' }, yes: { type: 'boolean' }, 'dry-run': { type: 'boolean' }, 'delete-branch': { type: 'boolean' }, help: { type: 'boolean' }, version: { type: 'boolean', short: 'v' },
+        force: { type: 'boolean' }, shell: { type: 'string' },
+        'no-shell': { type: 'boolean' }, 'no-skill': { type: 'boolean' }, 'no-mcp': { type: 'boolean' }, merged: { type: 'boolean' }, yes: { type: 'boolean' }, 'dry-run': { type: 'boolean' }, 'delete-branch': { type: 'boolean' }, help: { type: 'boolean' }, version: { type: 'boolean', short: 'v' },
       },
     });
   } catch (e) {
@@ -73,10 +78,29 @@ type Handled = Exclude<CommandName, 'mcp'>;
 const handlers: Record<Handled, (c: Ctx) => Output | Promise<Output>> = {
   setup({ values }) {
     const person = isPerson(Boolean(values.json));
-    const input = person ? askSetup(values) : values;
-    const r = person ? growTree(() => setup(env, input)) : setup(env, input);
+    // A rerun that names neither folder reuses the saved config.
+    const saved = !values.projects && !values.root ? savedFolders(env) : undefined;
+    const folders = saved ?? (person ? askSetup(values) : values);
+    const input = { projects: folders.projects, root: folders.root, shell: values.shell, noShell: values['no-shell'] };
+    // Plan first: nothing is changed until the user has agreed to every edit.
+    const changes = planSetup(env, input).filter((p) => p.action === 'add');
+    let approve = true;
+    if (changes.length && !values.yes) {
+      if (!person) {
+        throw new GroveError('usage', `grove setup would edit ${changes.map((p) => p.target).join(', ')} and there is no terminal to ask in. Pass --yes to allow it, or --no-shell to skip it. Nothing was changed.`);
+      }
+      approve = changes.every((p) => confirm(`Add the grove function to ${p.target}?`));
+    }
+    const r = person ? growTree(() => setup(env, { ...input, approve })) : setup(env, { ...input, approve });
     if (!values.json) for (const w of r.warnings) console.error(`grove: warning: ${w}`);
-    return { data: r, text: `Saved config to ${r.configPath}\nFound ${r.repos.length} repos\n${rcHint()}` };
+    const lines = r.integrations.map((i) => `${i.name}: ${i.status}${i.target ? ` ${i.target}` : ''}${i.reason ? ` (${i.reason})` : ''}`);
+    const shell = r.integrations.find((i) => i.name === 'shell');
+    const hint = shell?.status === 'added' ? 'Open a new terminal to use it.' : shell?.status === 'skipped' ? rcHint(values.shell ?? env.shell) : '';
+    const failed = r.integrations.some((i) => i.status === 'failed');
+    return {
+      data: r, exitCode: failed ? 1 : undefined,
+      text: [`Saved config to ${r.configPath}`, `Found ${r.repos.length} repos`, ...lines, hint].filter(Boolean).join('\n'),
+    };
   },
   scan() {
     const r = scan(env);

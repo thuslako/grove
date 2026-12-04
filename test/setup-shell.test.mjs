@@ -123,9 +123,9 @@ test('on a terminal grove asks first; yes adds the line', () => {
 
 test('on a terminal, no leaves the rc file alone but still saves the config', () => {
   const w = makeWorld();
-  const r = w.run([...flags(w), '--json'], { env: TTY, input: 'n\n' });
+  const r = w.run(flags(w), { env: TTY, input: 'n\n' });
   assert.equal(r.code, 0, r.stderr);
-  assert.equal(shellEntry(r).status, 'skipped');
+  assert.match(r.stdout, /shell: skipped/);
   assert.equal(existsSync(rc(w, '.zshrc')), false);
   assert.equal(w.configExists(), true);
 });

@@ -64,6 +64,13 @@ export function askSetup(input: { projects?: string; root?: string }): { project
   return { projects, root };
 }
 
+/** Yes/no on stderr. Empty means yes; anything but y/yes, and end of input, means no. */
+export function confirm(question: string): boolean {
+  process.stderr.write(`${question} [Y/n]: `);
+  const answer = (readLine() ?? 'n').trim().toLowerCase();
+  return answer === '' || answer === 'y' || answer === 'yes';
+}
+
 /** Where to add the shell function, by the user's login shell. */
 export function rcHint(shellPath = process.env.SHELL ?? ''): string {
   const sh = basename(shellPath) === 'bash' ? 'bash' : 'zsh';
