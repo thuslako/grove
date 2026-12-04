@@ -180,7 +180,7 @@ test('rm with several queries: a main checkout is refused and the others are rem
 });
 
 // Commit on `branch`, merge it into main, then move main on, so the branch tip is behind main's tip.
-// Branches made earlier and left alone (like feat-three) are then behind main too: merged, not fresh.
+// Branches made earlier and left alone (like feat-three) never got a commit: --merged skips them even though main is ahead.
 const landed = (w, a, dir, branch) => {
   commit(w, dir);
   w.git(a, 'merge', '-q', '--ff-only', branch);
@@ -197,8 +197,7 @@ test('rm --merged without --yes only lists the merged, clean worktrees', () => {
   assert.equal(r.code, 0, r.stdout + r.stderr);
   const j = JSON.parse(r.stdout);
   assert.equal(j.dryRun, true);
-  // feat-three is behind main but has no commit of its own: it is merged too.
-  assert.deepEqual(j.removed.map((x) => x.branch).sort(), ['feat-one', 'feat-three']);
+  assert.deepEqual(j.removed.map((x) => x.branch), ['feat-one']); // feat-three never had a commit
   assert.ok(existsSync(wt.one) && existsSync(wt.two) && existsSync(wt.three));
   const text = w.run(['rm', '--merged']);
   assert.match(text.stdout, /Would remove .*feat-one/);
@@ -211,7 +210,7 @@ test('rm --merged skips a dirty worktree and a fresh one whose tip equals the de
   writeFileSync(join(wt.one, 'new.txt'), 'x'); // merged but dirty
   w.git(wt.two, 'reset', '-q', '--hard', 'main'); // tip == main tip: fresh
   const j = JSON.parse(w.run(['rm', '--merged', '--yes', '--repo', a, '--json']).stdout);
-  assert.deepEqual(j.removed.map((x) => x.branch), ['feat-three']);
+  assert.deepEqual(j.removed, []);
   assert.deepEqual(j.failed, []);
   assert.ok(existsSync(wt.one) && existsSync(wt.two));
 });
@@ -224,8 +223,8 @@ test('rm --merged --yes removes them, never a main checkout, and --delete-branch
   assert.equal(r.code, 0, r.stdout + r.stderr);
   const j = JSON.parse(r.stdout);
   assert.equal(j.dryRun, false);
-  assert.deepEqual(j.removed.map((x) => [x.branch, x.branchDeleted]).sort(), [['feat-one', true], ['feat-three', true]]);
-  assert.ok(!existsSync(wt.one) && existsSync(wt.two) && !existsSync(wt.three) && existsSync(join(a, '.git')));
+  assert.deepEqual(j.removed.map((x) => [x.branch, x.branchDeleted]).sort(), [['feat-one', true]]);
+  assert.ok(!existsSync(wt.one) && existsSync(wt.two) && existsSync(wt.three) && existsSync(join(a, '.git')));
   assert.ok(branches(w, a).includes('feat-two') && !branches(w, a).includes('feat-one'));
 });
 
@@ -244,8 +243,26 @@ test('rm --merged takes no query and works from inside a repo without --repo', (
   landed(w, a, wt.one, 'feat-one');
   assert.equal(w.run(['rm', '--merged', 'feat-one']).code, 1);
   const j = JSON.parse(w.run(['rm', '--merged', '--yes', '--json'], { cwd: a }).stdout);
-  assert.equal(j.removed.length, 3);
-  assert.ok(!existsSync(wt.one));
+  assert.equal(j.removed.length, 1);
+  assert.ok(!existsSync(wt.one) && existsSync(wt.three));
+});
+
+test('rm --merged skips a branch that never got a commit, even after main moves on; a committed and merged one is selected', () => {
+  const { w, a, wt } = fixture(three);
+  commit(w, wt.one);
+  w.git(a, 'merge', '-q', '--ff-only', 'feat-one');
+  commit(w, a); // main moves on: feat-two and feat-three are now strictly behind it
+  const j = JSON.parse(w.run(['rm', '--merged', '--repo', a, '--json']).stdout);
+  assert.deepEqual(j.removed.map((x) => x.branch), ['feat-one']);
+});
+
+test('rm --merged without a branch reflog falls back to the ancestor check', () => {
+  const { w, a, wt } = fixture(three);
+  commit(w, a); // main moves on
+  w.git(a, 'reflog', 'expire', '--expire=now', '--all'); // no reflog left to say the branches are fresh
+  const j = JSON.parse(w.run(['rm', '--merged', '--repo', a, '--json']).stdout);
+  assert.deepEqual(j.removed.map((x) => x.branch).sort(), ['feat-one', 'feat-three', 'feat-two']);
+  assert.ok(existsSync(wt.one));
 });
 
 test('rm --dry-run lists what a plain rm would remove, for one query or several, and removes nothing', () => {

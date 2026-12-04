@@ -39,10 +39,21 @@ async function defaultBranch(repo: string): Promise<string | undefined> {
 
 const firstLine = (e: unknown) => (e instanceof Error ? e.message : String(e)).split('\n')[0].trim();
 
+/** True when the branch reflog's only entry is its creation: the branch never received a commit. No reflog: false. */
+async function createdOnly(repo: string, branch: string): Promise<boolean> {
+  try {
+    const entries = (await git(repo, ['reflog', 'show', '--format=%gs', `refs/heads/${branch}`])).split('\n').filter(Boolean);
+    return entries.length === 1 && entries[0].startsWith('branch: Created');
+  } catch {
+    return false;
+  }
+}
+
 /**
  * "Merged" means the branch tip is an ancestor of the default branch `base`: the local one, or its
  * last-fetched `origin/` twin (the local one may be behind). HEAD of the main checkout plays no part.
- * `fresh` is true when the tip equals the local default branch's tip: a branch with no commits of its own.
+ * `fresh` is true for a branch with no commits of its own: its reflog holds only the creation entry, or
+ * (no reflog) its tip equals the local default branch's tip.
  */
 async function mergedState(repo: string, branch: string, base: string | undefined): Promise<{ merged: boolean; fresh: boolean }> {
   const no = { merged: false, fresh: false };
@@ -51,9 +62,10 @@ async function mergedState(repo: string, branch: string, base: string | undefine
   const branchTip = await tip(`refs/heads/${branch}`);
   if (!branchTip) return no;
   const localTip = await tip(`refs/heads/${base}`);
+  const fresh = (await createdOnly(repo, branch)) || branchTip === localTip;
   for (const ref of [`refs/heads/${base}`, `refs/remotes/origin/${base}`]) {
     if (!(await tip(ref))) continue;
-    if (await gitOk(repo, ['merge-base', '--is-ancestor', branchTip, ref])) return { merged: true, fresh: branchTip === localTip };
+    if (await gitOk(repo, ['merge-base', '--is-ancestor', branchTip, ref])) return { merged: true, fresh };
   }
   return no;
 }
@@ -182,7 +194,7 @@ async function reposInScope(env: Env, repo?: string): Promise<string[]> {
 /**
  * Remove every linked worktree whose branch is merged into its repo's default branch and whose
  * working tree is clean. Never a main checkout, a detached worktree or the default branch itself.
- * Skips a fresh branch (tip equals the default branch's tip) and dirty worktrees: skipped, not failed.
+ * Skips a fresh branch (it never got a commit of its own; see `mergedState`) and dirty worktrees: skipped, not failed.
  * Removes only with `yes`; otherwise (or with `dryRun`) it lists what would go.
  */
 export async function removeMerged(env: Env, opts: RemoveMergedOptions = {}): Promise<RemoveManyResult> {

@@ -68,7 +68,7 @@ With several queries, `grove rm a b c` resolves every query first. If any has no
 
 `--dry-run` works with every form of `grove rm`: it runs all the checks, prints `Would remove ...` and removes nothing. With `--json` it prints the several-queries shape with `"dryRun":true`, even for one query.
 
-`grove rm --merged` takes no query. It covers the current repo, or every known repo outside one; `--repo <path>` narrows it. It skips dirty worktrees and detached ones, and never touches a main checkout. It skips a branch whose tip equals the default branch's tip, which is a fresh worktree with no commits of its own. It only lists until you pass `--yes`; `--dry-run` forces the list even with `--yes`. It never prompts. It works with `--delete-branch`.
+`grove rm --merged` takes no query. It covers the current repo, or every known repo outside one; `--repo <path>` narrows it. It skips dirty worktrees and detached ones, and never touches a main checkout. It skips a branch that never received a commit of its own, such as a fresh worktree: its reflog holds only the creation entry, or, without a reflog, its tip equals the default branch tip. It only lists until you pass `--yes`; `--dry-run` forces the list even with `--yes`. It never prompts. It works with `--delete-branch`.
 
 If a query matches more than one worktree, grove shows a numbered list.
 
