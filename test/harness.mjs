@@ -82,7 +82,10 @@ export function makeWorld() {
     configExists: () => existsSync(world.config),
     // Run the built binary. Returns { code, stdout, stderr }.
     run(args, opts = {}) {
-      const r = spawnSync(process.execPath, [BIN, ...args], {
+      // `os` poses as another platform: a preload sets process.platform inside the child. grove has no
+      // public switch for it.
+      const pose = opts.os ? ['--import', `data:text/javascript,Object.defineProperty(process,'platform',{value:'${opts.os}'})`] : [];
+      const r = spawnSync(process.execPath, [...pose, BIN, ...args], {
         cwd: opts.cwd ?? base,
         encoding: 'utf8',
         input: opts.input ?? '',

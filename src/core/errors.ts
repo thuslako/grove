@@ -3,7 +3,7 @@
 /** The one list of error codes. Help and adapters derive from it. */
 export const ERROR_CODES = [
   'no_match', 'many_matches', 'dirty', 'main_checkout', 'step_failed', 'usage', 'no_config',
-  'bad_config', 'not_a_folder', 'git_failed', 'cancelled', 'setup_incomplete', 'internal',
+  'bad_config', 'not_a_folder', 'git_failed', 'cancelled', 'setup_incomplete', 'integration_failed', 'internal',
 ] as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[number];

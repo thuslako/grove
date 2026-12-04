@@ -3,7 +3,7 @@ import { loadConfig, saveConfig } from './config.js';
 import type { Config } from './config.js';
 import type { Env } from './env.js';
 import { GroveError } from './errors.js';
-import { applyIntegrations, planIntegrations, planWarnings, selectPlatforms } from './integrations.js';
+import { applyIntegrations, label, planIntegrations, planPlatforms, planWarnings, validateIntegrationOptions } from './integrations.js';
 import type { Integration, IntegrationOptions, Plan } from './integrations.js';
 import { findRepos, realFolder } from './repos.js';
 
@@ -56,12 +56,13 @@ function requireFolders(input: SetupInput): { projects: string; root: string } {
 /** What setup would change, without changing anything. Throws on bad input, so the caller can ask first. */
 export function planSetup(env: Env, input: SetupInput): Plan[] {
   requireFolders(input);
+  validateIntegrationOptions(input);
   return planIntegrations(env, input);
 }
 
-export function setup(env: Env, input: SetupInput): SetupResult {
+/** Do the setup. `plans` is what `planSetup` returned, which the caller has shown and the user approved. */
+export function setup(env: Env, input: SetupInput, plans: Plan[]): SetupResult {
   const { projects, root } = requireFolders(input);
-  const plans = planIntegrations(env, input);
   const projectsFolder = realFolder(projects);
   const groveRoot = resolve(root);
   const repos = findRepos(projectsFolder);
@@ -70,14 +71,14 @@ export function setup(env: Env, input: SetupInput): SetupResult {
   const integrations = applyIntegrations(plans, Boolean(input.approve), input.unapprovedReason);
   const result: SetupResult = {
     configPath: env.configPath, projectsFolder, groveRoot, repos,
-    platforms: selectPlatforms(env, input).map((p) => p.id),
+    platforms: planPlatforms(plans),
     warnings: [...icloudWarnings(groveRoot), ...planWarnings(plans)],
     integrations,
   };
   // The config is saved and every integration ran; a failed one is still an error for the caller.
   const failed = integrations.filter((i) => i.status === 'failed');
   if (failed.length) {
-    const what = failed.map((i) => `${i.name}${i.platform ? ` (${i.platform})` : ''}: ${i.reason ?? 'failed'}`);
+    const what = failed.map((i) => `${label(i)}: ${i.reason ?? 'failed'}`);
     throw new GroveError('setup_incomplete', `setup incomplete, ${failed.length} failed. ${what.join('; ')}`, { ...result });
   }
   return result;

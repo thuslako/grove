@@ -12,8 +12,11 @@ export interface Platform {
   detect(env: Env): boolean;
   /** The folder that receives a copy of the agent skill. */
   skillDir(env: Env): string;
-  /** Whether `grove` is registered as an MCP server, and whether it runs `grove mcp`. */
+  /** Whether `grove` is registered for the user as an MCP server, and whether it runs `grove mcp`. */
   mcpState(env: Env): { state: McpState; found?: string };
-  /** Registers `grove mcp` for the user. Throws a GroveError whose message is the CLI's stderr. */
-  addMcp(env: Env): void;
+  /**
+   * Registers `grove mcp` for the user. Says `present` when the platform reports it already exists.
+   * Throws a GroveError whose message is the CLI's stderr.
+   */
+  addMcp(env: Env): 'added' | 'present';
 }

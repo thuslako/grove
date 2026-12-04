@@ -7,7 +7,8 @@ import { homedir } from 'node:os';
 import { basename } from 'node:path';
 import { readFileSync } from 'node:fs';
 import { createWorktree } from './core/create.js';
-import { findPath, listAll, planSetup, savedFolders, scan, setup, Worktree } from './core/grove.js';
+import { findPath, listAll, planSetup, savedFolders, scan, setup, validateIntegrationOptions, Worktree } from './core/grove.js';
+import { label } from './core/integrations.js';
 import type { SetupResult } from './core/grove.js';
 import { removeMany, removeMerged, removeWorktree } from './core/remove.js';
 import { setupRun } from './core/steps.js';
@@ -25,7 +26,7 @@ const EXIT: Record<string, number> = { many_matches: 2, no_match: 3 };
 const env = {
   configPath: configPath(), cwd: process.cwd(), home: homedir(), shell: process.env.SHELL, zdotdir: process.env.ZDOTDIR || undefined,
   path: process.env.PATH, claudeConfigDir: process.env.CLAUDE_CONFIG_DIR || undefined,
-  os: process.env.GROVE_OS || process.platform,
+  codexHome: process.env.CODEX_HOME || undefined, os: process.platform,
 };
 
 interface Output {
@@ -80,13 +81,16 @@ type Handled = Exclude<CommandName, 'mcp'>;
 const handlers: Record<Handled, (c: Ctx) => Output | Promise<Output>> = {
   setup({ values }) {
     const person = isPerson(Boolean(values.json));
-    shellFlag = values.shell;
+    const options = { shell: values.shell, noShell: values['no-shell'], noSkill: values['no-skill'], noMcp: values['no-mcp'], platform: values.platform };
+    // A bad --shell or --platform is a usage error before any question or work.
+    validateIntegrationOptions(options);
     // A rerun that names neither folder reuses the saved config.
     const saved = !values.projects && !values.root ? savedFolders(env) : undefined;
     const folders = saved ?? (person ? askSetup(values) : values);
-    const input = { projects: folders.projects, root: folders.root, shell: values.shell, noShell: values['no-shell'], noSkill: values['no-skill'], noMcp: values['no-mcp'], platform: values.platform };
-    // Plan first: nothing is changed until the user has agreed to every edit.
-    const changes = planSetup(env, input).filter((p) => p.action === 'add');
+    const input = { projects: folders.projects, root: folders.root, ...options };
+    // Plan once: nothing is changed until the user has agreed to every edit, and setup applies these plans.
+    const plans = planSetup(env, input);
+    const changes = plans.filter((p) => p.action === 'add');
     let approve = true;
     let unapprovedReason: string | undefined;
     if (changes.length && !values.yes) {
@@ -98,10 +102,18 @@ const handlers: Record<Handled, (c: Ctx) => Output | Promise<Output>> = {
         if (!values.json) console.error(`grove: not editing ${changes.map((p) => p.target).join(', ')}: pass --yes to allow it.`);
       }
     }
-    // A failed integration throws setup_incomplete after everything ran; cliMain prints its result.
-    const r = person ? growTree(() => setup(env, { ...input, approve, unapprovedReason })) : setup(env, { ...input, approve, unapprovedReason });
-    if (!values.json) for (const w of r.warnings) console.error(`grove: warning: ${w}`);
-    return { data: r, text: setupText(r, values.shell) };
+    const apply = () => setup(env, { ...input, approve, unapprovedReason }, plans);
+    try {
+      const r = person ? growTree(apply) : apply();
+      if (!values.json) for (const w of r.warnings) console.error(`grove: warning: ${w}`);
+      return { data: r, text: setupText(r, values.shell) };
+    } catch (e) {
+      // Config is saved and every integration ran; show the whole result along with the error.
+      if (!(e instanceof GroveError) || e.code !== 'setup_incomplete') throw e;
+      const r = e.data as unknown as SetupResult;
+      if (!values.json) for (const w of r.warnings) console.error(`grove: warning: ${w}`);
+      return { data: { code: e.code, message: e.message, ...r }, text: setupText(r, values.shell), notice: e.message, exitCode: 1 };
+    }
   },
   scan() {
     const r = scan(env);
@@ -192,12 +204,10 @@ async function bareQuery(values: Values, command: string | undefined): Promise<O
   }
 }
 
-let shellFlag: string | undefined;
-
 // The setup summary. Failed integrations are left out: the setup_incomplete message lists them once, with reasons.
 function setupText(r: SetupResult, shellFlag?: string): string {
   const lines = r.integrations.filter((i) => i.status !== 'failed')
-    .map((i) => `${i.name}${i.platform ? ` (${i.platform})` : ''}: ${i.status}${i.target ? ` ${i.target}` : ''}${i.reason ? ` (${i.reason})` : ''}`);
+    .map((i) => `${label(i)}: ${i.status}${i.target ? ` ${i.target}` : ''}${i.reason ? ` (${i.reason})` : ''}`);
   const shell = r.integrations.find((i) => i.name === 'shell');
   const hint = shell?.status === 'added' ? 'Open a new terminal to use it.' : shell?.status === 'skipped' ? rcHint(shellFlag ?? env.shell) : '';
   return [`Saved config to ${r.configPath}`, `Found ${r.repos.length} repos`, ...lines, hint].filter(Boolean).join('\n');
@@ -219,11 +229,6 @@ async function cliMain(): Promise<void> {
     const err = toGroveError(e);
     if (json) console.log(JSON.stringify({ version: 1, code: err.code, message: err.message, ...err.data }));
     else {
-      if (err.code === 'setup_incomplete') {
-        const r = err.data as unknown as SetupResult;
-        for (const w of r.warnings) console.error(`grove: warning: ${w}`);
-        console.log(setupText(r, shellFlag));
-      }
       console.error(`grove: ${err.message}`);
       // Exit 2: the list goes to stdout so agents can read it.
       if (err.code === 'many_matches') console.log(formatList(err.data!.matches as Worktree[]));

@@ -84,13 +84,74 @@ test('--platform with an unknown id is a usage error before any work', () => {
   assert.equal(w.configExists(), false);
 });
 
-test('--platform claude overrides detection: the skill is copied, mcp fails when claude is missing', () => {
+test('--platform names a platform whose binary is missing: skill and mcp fail with "<id> not found", nothing is written', () => {
   const w = makeWorld();
-  const r = w.run(flags(w, '--platform', 'claude'));
-  assert.deepEqual(JSON.parse(r.stdout).platforms, ['claude']);
-  assert.equal(entry(r, 'skill', 'claude').status, 'added');
-  assert.equal(entry(r, 'mcp', 'claude').status, 'failed');
+  const r = w.run(flags(w, '--platform', 'claude,codex'));
+  assert.deepEqual(JSON.parse(r.stdout).platforms, ['claude', 'codex']);
+  for (const id of ['claude', 'codex']) {
+    for (const name of ['skill', 'mcp']) {
+      const e = entry(r, name, id);
+      assert.equal(e.status, 'failed');
+      assert.equal(e.reason, `${id} not found`);
+    }
+  }
   assert.equal(r.code, 1);
+  assert.equal(JSON.parse(r.stdout).code, 'setup_incomplete');
+  assert.equal(existsSync(join(w.home, '.claude')), false);
+  assert.equal(existsSync(join(w.home, '.agents')), false);
+});
+
+test('--platform claude with claude on PATH is fine', () => {
+  const w = makeWorld();
+  fakeClaude(w);
+  const r = w.run(flags(w, '--platform', 'claude'));
+  assert.equal(r.code, 0, r.stderr);
+  assert.equal(entry(r, 'skill', 'claude').status, 'added');
+});
+
+test('setup asks claude about the mcp entry once, in json and in person mode', () => {
+  for (const mode of [{ args: flags, env: {} }, { args: (w) => ['setup', '--projects', w.projects, '--root', w.root, '--no-shell'], env: { GROVE_FORCE_TTY: '1' } }]) {
+    const w = makeWorld();
+    const c = fakeClaude(w);
+    const r = w.run(mode.args(w), { env: mode.env });
+    assert.equal(r.code, 0, r.stderr);
+    assert.equal(c.calls().filter((a) => a[1] === 'get').length, 1);
+  }
+});
+
+test('mcp found only at local or project scope: grove still adds it at user scope', () => {
+  for (const scope of ['local', 'project']) {
+    const w = makeWorld();
+    const c = fakeClaude(w, { mcp: { command: 'grove', args: ['mcp'], scope } });
+    const r = w.run(flags(w));
+    assert.equal(r.code, 0, r.stderr);
+    assert.equal(entry(r, 'mcp', 'claude').status, 'added', scope);
+    assert.deepEqual(c.calls().filter((a) => a[1] === 'add'), [MCP_ADD]);
+    assert.deepEqual(c.byScope().user.grove, { command: 'grove', args: ['mcp'] });
+  }
+});
+
+test('mcp add saying "already exists" counts as present', () => {
+  // local shadows user in `claude mcp get`, so grove tries to add at user scope and is told it exists.
+  const w = makeWorld();
+  const c = fakeClaude(w, { mcp: { command: 'grove', args: ['mcp'], scope: 'local' } });
+  const state = c.byScope();
+  state.user = { grove: { command: 'grove', args: ['mcp'] } };
+  writeFileSync(join(w.base, 'claude-mcp.json'), JSON.stringify(state));
+  const r = w.run(flags(w));
+  assert.equal(r.code, 0, r.stderr);
+  assert.equal(entry(r, 'mcp', 'claude').status, 'present');
+});
+
+test('a bad --platform or --shell is a usage error before any question, in person mode', () => {
+  for (const bad of [['--platform', 'vim'], ['--shell', 'fish']]) {
+    const w = makeWorld();
+    const r = w.run(['setup', ...bad], { env: { GROVE_FORCE_TTY: '1' } });
+    assert.equal(r.code, 1);
+    assert.match(r.stderr, /grove: --(platform|shell)/);
+    assert.doesNotMatch(r.stderr, /Projects folder|Cancelled/);
+    assert.equal(w.configExists(), false);
+  }
 });
 
 test('--no-skill and --no-mcp skip their integration and touch nothing', () => {

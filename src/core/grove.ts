@@ -4,6 +4,7 @@
 export type { Env } from './env.js';
 export type { Worktree } from './worktree.js';
 export { planSetup, savedFolders, setup } from './setup.js';
+export { validateIntegrationOptions } from './integrations.js';
 export type { Integration } from './integrations.js';
 export type { SetupInput, SetupResult } from './setup.js';
 export { scan } from './scan.js';

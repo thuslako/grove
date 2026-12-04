@@ -6,12 +6,14 @@ export interface Env {
   home: string;
   /** The login shell path from $SHELL, if set. */
   shell?: string;
-  /** `process.platform`, or GROVE_OS when set (tests use it to pose as macOS). */
+  /** `process.platform`. */
   os: string;
   /** $ZDOTDIR, where zsh reads .zshrc when set. */
   zdotdir?: string;
-  /** $PATH, searched for platform binaries. */
+  /** $PATH, searched for platform binaries and used for the commands grove runs. */
   path?: string;
   /** $CLAUDE_CONFIG_DIR, when set. */
   claudeConfigDir?: string;
+  /** $CODEX_HOME, when set. */
+  codexHome?: string;
 }

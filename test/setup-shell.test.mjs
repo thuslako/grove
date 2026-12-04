@@ -195,29 +195,29 @@ test('an rc file grove cannot write is a failed integration and exit 1, config k
 test('macOS: bash warns when ~/.bash_profile does not source ~/.bashrc', () => {
   const w = makeWorld();
   writeFileSync(rc(w, '.bash_profile'), 'export A=1\n');
-  const r = w.run([...flags(w), '--yes', '--shell', 'bash', '--json'], { env: { GROVE_OS: 'darwin' } });
+  const r = w.run([...flags(w), '--yes', '--shell', 'bash', '--json'], { os: 'darwin' });
   assert.equal(r.code, 0, r.stderr);
   assert.ok(JSON.parse(r.stdout).warnings.some((x) => /bash_profile/.test(x) && /bashrc/.test(x)));
 });
 
 test('macOS: the warning also fires when ~/.bash_profile is missing', () => {
   const w = makeWorld();
-  const r = w.run([...flags(w), '--yes', '--shell', 'bash', '--json'], { env: { GROVE_OS: 'darwin' } });
+  const r = w.run([...flags(w), '--yes', '--shell', 'bash', '--json'], { os: 'darwin' });
   assert.ok(JSON.parse(r.stdout).warnings.some((x) => /bash_profile/.test(x)));
 });
 
 test('macOS: no warning when ~/.bash_profile sources ~/.bashrc', () => {
   const w = makeWorld();
   writeFileSync(rc(w, '.bash_profile'), '[ -f ~/.bashrc ] && . ~/.bashrc\n');
-  const r = w.run([...flags(w), '--yes', '--shell', 'bash', '--json'], { env: { GROVE_OS: 'darwin' } });
+  const r = w.run([...flags(w), '--yes', '--shell', 'bash', '--json'], { os: 'darwin' });
   assert.deepEqual(JSON.parse(r.stdout).warnings, []);
 });
 
 test('no bash_profile warning on Linux or for zsh', () => {
   const w = makeWorld();
-  const linux = w.run([...flags(w), '--yes', '--shell', 'bash', '--json'], { env: { GROVE_OS: 'linux' } });
+  const linux = w.run([...flags(w), '--yes', '--shell', 'bash', '--json'], { os: 'linux' });
   assert.deepEqual(JSON.parse(linux.stdout).warnings, []);
-  const zsh = w.run([...flags(w), '--yes', '--json'], { env: { GROVE_OS: 'darwin' } });
+  const zsh = w.run([...flags(w), '--yes', '--json'], { os: 'darwin' });
   assert.deepEqual(JSON.parse(zsh.stdout).warnings, []);
 });
 

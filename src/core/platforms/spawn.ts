@@ -17,8 +17,11 @@ export function onPath(env: Env, name: string): boolean {
 
 export interface Ran { status: number | null; stdout: string; stderr: string; error?: Error }
 
-/** `claude mcp get` runs a health check, so give it room. */
-export function run(cmd: string, args: string[], timeoutMs = 60_000): Ran {
-  const r = spawnSync(cmd, args, { encoding: 'utf8', timeout: timeoutMs, stdio: ['ignore', 'pipe', 'pipe'] });
+/** Runs a platform's CLI. `claude mcp get` runs a health check, so the default timeout is long. */
+export function run(env: Env, cmd: string, args: string[], timeoutMs = 60_000): Ran {
+  // The same PATH that detection searched, so the binary found is the binary run.
+  const r = spawnSync(cmd, args, {
+    encoding: 'utf8', timeout: timeoutMs, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, PATH: env.path },
+  });
   return { status: r.status, stdout: r.stdout ?? '', stderr: r.stderr ?? '', error: r.error };
 }

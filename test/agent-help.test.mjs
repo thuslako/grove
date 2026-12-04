@@ -41,7 +41,7 @@ test('help uses the glossary term Jump, not "Move into"', () => {
 
 test('every error code in agent-help is a code the CLI can print, including internal', () => {
   const codes = helpJson().json.errorCodes;
-  assert.ok(codes.includes('internal') && codes.includes('git_failed') && codes.includes('step_failed') && codes.includes('setup_incomplete'));
+  assert.ok(codes.includes('internal') && codes.includes('git_failed') && codes.includes('step_failed') && codes.includes('setup_incomplete') && codes.includes('integration_failed'));
 });
 
 test('every `grove <word>` in the text help is a listed command', () => {

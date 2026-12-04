@@ -170,7 +170,7 @@ Every `--json` result looks like this. A test checks these shapes against the re
 | grove root | `{"version":1,"path":"...","inRepo":true}` |
 | grove scan | `{"version":1,"repos":["..."]}` |
 | grove setup | `{"version":1,"configPath":"...","projectsFolder":"...","groveRoot":"...","repos":["..."],"warnings":[],"platforms":["claude"],"integrations":[{"name":"shell","status":"added","target":"...","reason":"..."},{"name":"skill","platform":"claude","status":"updated","target":"..."}]}` |
-| grove setup (an integration failed, exit 1) | `{"version":1,"code":"setup_incomplete","message":"...","configPath":"...","projectsFolder":"...","groveRoot":"...","repos":["..."],"warnings":[],"platforms":["claude"],"integrations":[{"name":"mcp","platform":"claude","status":"failed","target":"claude","reason":"..."}]}` |
+| grove setup (an integration failed, exit 1) | `{"version":1,"code":"setup_incomplete","message":"...","configPath":"...","projectsFolder":"...","groveRoot":"...","repos":["..."],"warnings":[],"platforms":["claude"],"integrations":[{"name":"mcp","platform":"claude","status":"failed","reason":"..."}]}` |
 | grove init | `{"version":1,"script":"..."}` |
 | grove --version | `{"version":1,"grove":"0.2.0"}` |
 | any error | `{"version":1,"code":"no_match","message":"..."}` |
