@@ -40,7 +40,7 @@ test('documented JSON shapes match the live output of every command', () => {
   assertMatches('ls', shapes, j(['ls']));
   assertMatches('root', shapes, j(['root'], { cwd: a }));
   assertMatches('scan', shapes, j(['scan']));
-  assertMatches('setup', shapes, j(['setup', '--projects', w.projects, '--root', w.root]));
+  assertMatches('setup', shapes, j(['setup', '--projects', w.projects, '--root', w.root, '--no-shell', '--no-skill', '--no-mcp']));
   assertMatches('setupRun', shapes, j(['setup-run', 'feat-one']));
   assertMatches('create', shapes, j(['create', 'work-1', '--repo', a, '--no-fetch']));
   assertMatches('createExisting', shapes, j(['create', 'work-1', '--repo', a, '--no-fetch']));

@@ -28,6 +28,8 @@ const git = (world, cwd, ...args) =>
     },
   }).trim();
 
+export const SKIP_INTEGRATIONS = ['--no-shell', '--no-skill', '--no-mcp'];
+
 // A temp world: projects folder, grove root, bare origin folder, config path.
 export function makeWorld() {
   const base = realpathSync(mkdtempSync(join(tmpdir(), 'grove-test-')));
@@ -88,8 +90,9 @@ export function makeWorld() {
       });
       return { code: r.status, stdout: r.stdout, stderr: r.stderr };
     },
+    // Folders only: every integration is skipped, so no test touches an rc file by accident.
     setup() {
-      return world.run(['setup', '--projects', world.projects, '--root', world.root]);
+      return world.run(['setup', '--projects', world.projects, '--root', world.root, ...SKIP_INTEGRATIONS]);
     },
   };
   mkdirSync(world.projects, { recursive: true });

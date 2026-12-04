@@ -17,7 +17,7 @@ const strip = (s) => s.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '');
 // end-of-file character when stdin ends; that counts as a key too.
 function setupInPty(w, keys) {
   const env = w.env({ GROVE_CONFIG: w.config, CI: '', GROVE_NO_ART: '', GROVE_FORCE_TTY: '', NO_COLOR: '1' });
-  const args = ['-q', '/dev/null', process.execPath, BIN, 'setup', '--projects', w.projects, '--root', w.root];
+  const args = ['-q', '/dev/null', process.execPath, BIN, 'setup', '--projects', w.projects, '--root', w.root, '--no-shell', '--no-skill', '--no-mcp'];
   const keyFile = join(w.base, 'keys');
   const outFile = join(w.base, 'out');
   writeFileSync(keyFile, keys);

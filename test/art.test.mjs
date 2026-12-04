@@ -14,7 +14,7 @@ const FINAL = [
   '     ~~~~|~~~~  grove',
 ].join('\n');
 
-const setupArgs = (w) => ['setup', '--projects', w.projects, '--root', w.root];
+const setupArgs = (w) => ['setup', '--projects', w.projects, '--root', w.root, '--no-shell', '--no-skill', '--no-mcp'];
 
 test('setup in person mode ends on the final tree frame, on stderr', () => {
   const w = makeWorld();
