@@ -34,8 +34,12 @@ _Avoid_: issue number, ticket id
 The `skills/grove` folder, in the open Agent Skills format. It tells an agent to run `grove agent-help`. It ships in the npm package.
 _Avoid_: plugin, extension
 
+**Platform**:
+An agent client that grove setup wires the skill and the MCP entry into, for example Claude Code (`claude`). One adapter file each in `src/core/platforms/` (ADR 0004).
+_Avoid_: agent, client, tool
+
 **Integration**:
-Something `grove setup` wires into the user's machine beyond grove's own config. Today that is the shell function; the agent skill and the MCP entry are next. Each has a status: added, present, skipped or failed.
+Something `grove setup` wires into the user's machine beyond grove's own config. One of shell, skill or mcp. The skill and the MCP entry go to each platform. Each has a status: added, updated, present, skipped or failed.
 _Avoid_: setup steps, plugin, hook
 
 ## Actions

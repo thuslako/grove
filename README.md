@@ -146,7 +146,7 @@ Every `--json` result looks like this. A test checks these shapes against the re
 | grove rm (several queries, or --merged) | `{"version":1,"dryRun":false,"aborted":false,"removed":[{"query":"...","path":"...","branch":"...","repo":"...","branchDeleted":false,"note":null}],"failed":[{"query":"...","code":"no_match","message":"...","matches":[{"path":"...","branch":"...","repo":"..."}]}]}` |
 | grove root | `{"version":1,"path":"...","inRepo":true}` |
 | grove scan | `{"version":1,"repos":["..."]}` |
-| grove setup | `{"version":1,"configPath":"...","projectsFolder":"...","groveRoot":"...","repos":["..."],"warnings":[],"integrations":[{"name":"shell","status":"added","target":"...","reason":"..."}]}` |
+| grove setup | `{"version":1,"configPath":"...","projectsFolder":"...","groveRoot":"...","repos":["..."],"warnings":[],"platforms":["claude"],"integrations":[{"name":"shell","status":"added","target":"...","reason":"..."},{"name":"skill","platform":"claude","status":"updated","target":"..."}]}` |
 | grove init | `{"version":1,"script":"..."}` |
 | grove --version | `{"version":1,"grove":"0.2.0"}` |
 | any error | `{"version":1,"code":"no_match","message":"..."}` |

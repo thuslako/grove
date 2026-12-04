@@ -23,6 +23,7 @@ const EXIT: Record<string, number> = { many_matches: 2, no_match: 3 };
 
 const env = {
   configPath: configPath(), cwd: process.cwd(), home: homedir(), shell: process.env.SHELL, zdotdir: process.env.ZDOTDIR || undefined,
+  path: process.env.PATH, claudeConfigDir: process.env.CLAUDE_CONFIG_DIR || undefined,
   os: process.env.GROVE_OS || process.platform,
 };
 
@@ -43,7 +44,7 @@ function parseFlags(argv: string[]) {
       options: {
         projects: { type: 'string' }, root: { type: 'string' }, json: { type: 'boolean' },
         print: { type: 'boolean' }, repo: { type: 'string' }, 'no-fetch': { type: 'boolean' },
-        force: { type: 'boolean' }, shell: { type: 'string' },
+        force: { type: 'boolean' }, shell: { type: 'string' }, platform: { type: 'string' },
         'no-shell': { type: 'boolean' }, 'no-skill': { type: 'boolean' }, 'no-mcp': { type: 'boolean' }, merged: { type: 'boolean' }, yes: { type: 'boolean' }, 'dry-run': { type: 'boolean' }, 'delete-branch': { type: 'boolean' }, help: { type: 'boolean' }, version: { type: 'boolean', short: 'v' },
       },
     });
@@ -81,7 +82,7 @@ const handlers: Record<Handled, (c: Ctx) => Output | Promise<Output>> = {
     // A rerun that names neither folder reuses the saved config.
     const saved = !values.projects && !values.root ? savedFolders(env) : undefined;
     const folders = saved ?? (person ? askSetup(values) : values);
-    const input = { projects: folders.projects, root: folders.root, shell: values.shell, noShell: values['no-shell'] };
+    const input = { projects: folders.projects, root: folders.root, shell: values.shell, noShell: values['no-shell'], noSkill: values['no-skill'], noMcp: values['no-mcp'], platform: values.platform };
     // Plan first: nothing is changed until the user has agreed to every edit.
     const changes = planSetup(env, input).filter((p) => p.action === 'add');
     let approve = true;
@@ -97,7 +98,7 @@ const handlers: Record<Handled, (c: Ctx) => Output | Promise<Output>> = {
     }
     const r = person ? growTree(() => setup(env, { ...input, approve, unapprovedReason })) : setup(env, { ...input, approve, unapprovedReason });
     if (!values.json) for (const w of r.warnings) console.error(`grove: warning: ${w}`);
-    const lines = r.integrations.map((i) => `${i.name}: ${i.status}${i.target ? ` ${i.target}` : ''}${i.reason ? ` (${i.reason})` : ''}`);
+    const lines = r.integrations.map((i) => `${i.name}${i.platform ? ` (${i.platform})` : ''}: ${i.status}${i.target ? ` ${i.target}` : ''}${i.reason ? ` (${i.reason})` : ''}`);
     const shell = r.integrations.find((i) => i.name === 'shell');
     const hint = shell?.status === 'added' ? 'Open a new terminal to use it.' : shell?.status === 'skipped' ? rcHint(values.shell ?? env.shell) : '';
     const failed = r.integrations.some((i) => i.status === 'failed');

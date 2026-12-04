@@ -10,4 +10,8 @@ export interface Env {
   os: string;
   /** $ZDOTDIR, where zsh reads .zshrc when set. */
   zdotdir?: string;
+  /** $PATH, searched for platform binaries. */
+  path?: string;
+  /** $CLAUDE_CONFIG_DIR, when set. */
+  claudeConfigDir?: string;
 }

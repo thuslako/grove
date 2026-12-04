@@ -3,7 +3,7 @@ import { loadConfig, saveConfig } from './config.js';
 import type { Config } from './config.js';
 import type { Env } from './env.js';
 import { GroveError } from './errors.js';
-import { applyIntegrations, planIntegrations, planWarnings } from './integrations.js';
+import { applyIntegrations, planIntegrations, planWarnings, selectPlatforms } from './integrations.js';
 import type { Integration, IntegrationOptions, Plan } from './integrations.js';
 import { findRepos, realFolder } from './repos.js';
 
@@ -22,6 +22,8 @@ export interface SetupResult {
   groveRoot: string;
   repos: string[];
   warnings: string[];
+  /** Ids of the platforms the skill and MCP entry went to (or would have). */
+  platforms: string[];
   integrations: Integration[];
 }
 
@@ -68,6 +70,7 @@ export function setup(env: Env, input: SetupInput): SetupResult {
   const integrations = applyIntegrations(plans, Boolean(input.approve), input.unapprovedReason);
   return {
     configPath: env.configPath, projectsFolder, groveRoot, repos,
+    platforms: selectPlatforms(env, input).map((p) => p.id),
     warnings: [...icloudWarnings(groveRoot), ...planWarnings(plans)],
     integrations,
   };
