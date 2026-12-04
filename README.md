@@ -27,29 +27,52 @@ This gives you two commands: `grove` and `gv`. They are the same.
 grove setup
 ```
 
-grove asks for your projects folder and a grove root. The grove root holds every worktree that grove makes. Then grove finds your repos. Run `grove scan` later to find repos you cloned since.
+One command does everything:
+
+1. **Config.** grove asks for your projects folder and a grove root, saves them and finds your repos. The grove root holds every worktree that grove makes. Run `grove scan` later to find repos you cloned since.
+2. **Shell.** grove adds `eval "$(grove init zsh)"` (or `bash`) to your `~/.zshrc` or `~/.bashrc`, so that `grove` can change your folder. It never adds the line twice.
+3. **Skill and MCP.** For each agent platform grove finds on your `PATH`, it copies the agent skill into the platform's skills folder and registers `grove mcp` as an MCP server for you.
+
+Platforms:
+
+| Platform | `--platform` id | Found by | Skill goes to |
+| --- | --- | --- | --- |
+| Claude Code | `claude` | `claude` on `PATH` | `$CLAUDE_CONFIG_DIR/skills/grove`, or `~/.claude/skills/grove` |
+| Codex | `codex` | `codex` on `PATH` | `~/.agents/skills/grove` |
+
+The MCP entry is added with the platform's own CLI (`claude mcp add --scope user grove -- grove mcp`, `codex mcp add grove -- grove mcp`). With no platform found, grove skips skill and mcp and still exits 0.
 
 To skip the questions:
 
 ```sh
-grove setup --projects ~/code --root ~/code/.grove
-```
-
-`grove setup` also adds this line to your `~/.zshrc` or `~/.bashrc`, so that `grove` can change your folder. It asks first. It never adds the line twice. Run `grove setup` again any time: without `--projects` and `--root` it reuses the saved config.
-
-```sh
-eval "$(grove init zsh)"   # or: grove init bash
+grove setup --projects ~/code --root ~/code/.grove --yes
 ```
 
 | Flag | Effect |
 | --- | --- |
-| `--yes` | Edit the rc file without asking. Without a terminal and without `--yes`, grove still saves the config but leaves the rc file alone and reports the shell as skipped ("needs --yes"). |
+| `--projects <dir>`, `--root <dir>` | Answer the two questions. |
+| `--yes` | Edit the rc file without asking. |
 | `--shell zsh\|bash` | Use this shell instead of the one in `$SHELL`. |
+| `--platform claude,codex` | Wire these platforms instead of the ones found on `PATH`. An unknown id is a usage error and nothing changes. |
 | `--no-shell` | Leave the rc files alone. |
+| `--no-skill` | Do not copy the skill. |
+| `--no-mcp` | Do not register the MCP server. |
+
+What needs `--yes`: only the rc edit. A person on a terminal is asked first. The skill copy and the MCP entry are grove's own and never ask.
+
+Without a terminal (an agent, a script, CI) grove never prompts. Without `--yes` it still saves the config, copies the skill and registers MCP, but leaves the rc file alone and reports the shell as skipped ("needs --yes"). Without a terminal you also need `--projects` and `--root`, unless a saved config exists.
+
+Run `grove setup` again any time. It is safe: without `--projects` and `--root` it reuses the saved config, and what is already in place is reported `present` and not touched. A skill copy that differs from the shipped one is overwritten (`updated`), so rerun it after you upgrade grove. An MCP entry named `grove` that runs something else is left alone, with a warning.
+
+Each integration ends with a status: `added`, `updated`, `present`, `skipped` or `failed`. A failed integration does not stop the others. grove saves the config, runs every integration, then exits 1 with code `setup_incomplete`; the message and the `integrations` list say which one failed and why.
 
 With `$ZDOTDIR` set, zsh uses `$ZDOTDIR/.zshrc`.
 
 On macOS, bash reads `~/.bash_profile`, not `~/.bashrc`. grove warns when `~/.bash_profile` does not source `~/.bashrc`.
+
+### Add a platform
+
+A platform is one file in `src/core/platforms/` that implements `Platform` (`id`, `label`, `detect`, `skillDir`, `mcpState`, `addMcp`), plus one line in `PLATFORMS` in `src/core/platforms/index.ts`. See ADR 0004. For a client grove does not support, set it up by hand: copy the skill (see [Agent skill](#agent-skill)) and add the MCP entry (see [MCP server](#mcp-server)).
 
 ## Daily use
 
@@ -57,7 +80,7 @@ On macOS, bash reads `~/.bash_profile`, not `~/.bashrc`. grove warns when `~/.ba
 | --- | --- |
 | `grove work-234` | Jump to the worktree that matches. grove searches the current repo first, then all repos. |
 | `grove` | Pick a worktree from a list. |
-| `grove root` | Jump to the main checkout. |
+| `grove root` | Jump to the main checkout, or to the projects folder outside a repo. |
 | `grove create work-234` | Make a worktree, run the setup steps and jump in. |
 | `grove ls [query]` | List worktrees. No jump. |
 | `grove path <query>` | Print only the path. No jump. |
@@ -74,11 +97,11 @@ On macOS, bash reads `~/.bash_profile`, not `~/.bashrc`. grove warns when `~/.ba
 
 A query is a path when it has a slash or starts with `.` or `~`: an absolute path, `./foo` or `../x/foo`. Then it matches the worktree at that path. Anything else, such as `foo`, is a name match.
 
-With several queries, `grove rm a b c` resolves every query first. If any has no match or several, nothing is removed and every problem is reported. The exit code is 3 when every query had no match, 2 when every query had several matches, and 1 otherwise. A dirty worktree or a main checkout is refused on its own: the others are still removed, and the exit code is 1.
+With several queries, `grove rm a b c` resolves every query first. If any has no match or several, nothing is removed and every problem is reported. Nothing is removed, and the exit code is 3 when every problem is no match, 2 when every problem is several matches, and 1 otherwise. A dirty worktree or a main checkout is refused on its own: the others are still removed, and the exit code is 1.
 
 `--dry-run` works with every form of `grove rm`: it runs all the checks, prints `Would remove ...` and removes nothing. With `--json` it prints the several-queries shape with `"dryRun":true`, even for one query.
 
-`grove rm --merged` takes no query. It covers the current repo, or every known repo outside one; `--repo <path>` narrows it. It skips dirty worktrees and detached ones, and never touches a main checkout. It skips a branch that never received a commit of its own, such as a fresh worktree: its reflog holds only the creation entry, or, without a reflog, its tip equals the default branch tip. It only lists until you pass `--yes`; `--dry-run` forces the list even with `--yes`. It never prompts. It works with `--delete-branch`.
+`grove rm --merged` takes no query. It covers the current repo, or every known repo outside one; `--repo <path>` narrows it. It skips dirty worktrees (it never uses `--force`) and detached ones, and never touches a main checkout. It skips a branch that never received a commit of its own, such as a fresh worktree: its reflog holds only the creation entry, or, without a reflog, its tip equals the default branch tip. It only lists until you pass `--yes`; `--dry-run` forces the list even with `--yes`. It never prompts. It works with `--delete-branch`.
 
 If a query matches more than one worktree, grove shows a numbered list.
 
@@ -147,6 +170,7 @@ Every `--json` result looks like this. A test checks these shapes against the re
 | grove root | `{"version":1,"path":"...","inRepo":true}` |
 | grove scan | `{"version":1,"repos":["..."]}` |
 | grove setup | `{"version":1,"configPath":"...","projectsFolder":"...","groveRoot":"...","repos":["..."],"warnings":[],"platforms":["claude"],"integrations":[{"name":"shell","status":"added","target":"...","reason":"..."},{"name":"skill","platform":"claude","status":"updated","target":"..."}]}` |
+| grove setup (an integration failed, exit 1) | `{"version":1,"code":"setup_incomplete","message":"...","configPath":"...","projectsFolder":"...","groveRoot":"...","repos":["..."],"warnings":[],"platforms":["claude"],"integrations":[{"name":"mcp","platform":"claude","status":"failed","target":"claude","reason":"..."}]}` |
 | grove init | `{"version":1,"script":"..."}` |
 | grove --version | `{"version":1,"grove":"0.2.0"}` |
 | any error | `{"version":1,"code":"no_match","message":"..."}` |
@@ -157,7 +181,7 @@ Every `--json` result looks like this. A test checks these shapes against the re
 
 ### Agent skill
 
-grove ships a skill in `skills/grove`. It uses the open Agent Skills format; agents that read `SKILL.md` folders can use it. It tells the agent to run `grove agent-help`. After an npm global install, the skill lives at `$(npm root -g)/@lukundu/grove/skills/grove`. With another package manager, find the package folder. To install it in Claude Code for yourself:
+grove ships a skill in `skills/grove`. It uses the open Agent Skills format; agents that read `SKILL.md` folders can use it. It tells the agent to run `grove agent-help` and covers `rm` and `setup`. `grove setup` copies it for Claude Code and Codex, so you only need the steps below for another agent or by hand. After an npm global install, the skill lives at `$(npm root -g)/@lukundu/grove/skills/grove`. With another package manager, find the package folder. To install it in Claude Code for yourself:
 
 ```sh
 mkdir -p ~/.claude/skills/grove && cp -R "$(npm root -g)/@lukundu/grove/skills/grove/." ~/.claude/skills/grove/
@@ -167,7 +191,7 @@ For one project, copy it to `.claude/skills/grove` in that project instead. For 
 
 ## MCP server
 
-`grove mcp` runs an MCP server on stdio. An agent client starts it. You do not run it by hand.
+`grove mcp` runs an MCP server on stdio. An agent client starts it. You do not run it by hand. `grove setup` registers it for Claude Code and Codex; the sections below are for doing it by hand.
 
 Tools:
 

@@ -1,6 +1,6 @@
 # Platform adapters for agent integrations
 
-`grove setup` wires the agent skill and an MCP entry into each agent client (a platform: Claude Code now, Codex next). Each platform has its own binary, skills folder and MCP commands, so each is one adapter file in `src/core/platforms/` that implements `Platform` (`id`, `detect`, `skillDir`, `mcpState`, `addMcp`). `PLATFORMS` in `platforms/index.ts` lists them. Adding a platform is one file and one line. The skill copy and its byte compare stay in `integrations.ts`, because they are the same for every platform; an adapter only says where the skill goes.
+`grove setup` wires the agent skill and an MCP entry into each agent client (a platform: Claude Code and Codex). Each platform has its own binary, skills folder and MCP commands, so each is one adapter file in `src/core/platforms/` that implements `Platform` (`id`, `detect`, `skillDir`, `mcpState`, `addMcp`). `PLATFORMS` in `platforms/index.ts` lists them. Adding a platform is one file and one line. The skill copy and its byte compare stay in `integrations.ts`, because they are the same for every platform; an adapter only says where the skill goes.
 
 Platforms are detected by finding their binary on PATH. `--platform claude,codex` overrides detection, and an unknown id is a usage error before any work. With no platform, skill and mcp are skipped and setup still exits 0.
 
@@ -11,4 +11,7 @@ Platforms are detected by finding their binary on PATH. `--platform claude,codex
 - A skill copy that differs from the shipped one is overwritten and reported `updated`, because grove owns that folder.
 - The shipped skill is found relative to the installed package (`skills/grove`), so it works from npm and from a repo checkout.
 - Claude's skills folder is `$CLAUDE_CONFIG_DIR/skills/grove`, or `~/.claude/skills/grove`. Checked with claude 2.1.332 and a temp config dir: a skill placed in `$CLAUDE_CONFIG_DIR/skills` was loaded with an empty HOME.
+- Codex's skills folder is `~/.agents/skills/grove`; `CODEX_HOME` does not move it. The MCP entry is `codex mcp add grove -- grove mcp`, added only after `codex mcp get grove --json` says absent.
+- A failed integration does not stop the others. Config is saved, every integration runs, then setup exits 1 with `setup_incomplete`.
+- Only the rc edit needs consent (`--yes` or a prompt); the skill copy and MCP entry are grove's own and never ask.
 - Every spawn has a timeout, because `claude mcp get` runs a health check and is slow.

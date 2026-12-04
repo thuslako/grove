@@ -31,15 +31,15 @@ The tracker id in a branch name, for example `WORK-234` or `234`.
 _Avoid_: issue number, ticket id
 
 **Agent skill**:
-The `skills/grove` folder, in the open Agent Skills format. It tells an agent to run `grove agent-help`. It ships in the npm package.
+The `skills/grove` folder, in the open Agent Skills format. It tells an agent to run `grove agent-help` and summarises `rm` and `setup`. It ships in the npm package, and `grove setup` copies it into each platform's skills folder.
 _Avoid_: plugin, extension
 
 **Platform**:
-An agent client that grove setup wires the skill and the MCP entry into, for example Claude Code (`claude`). One adapter file each in `src/core/platforms/` (ADR 0004).
+An agent client that `grove setup` wires the skill and the MCP entry into: Claude Code (`claude`) or Codex (`codex`). Found by its binary on PATH, or named with `--platform`. One adapter file each in `src/core/platforms/` (ADR 0004).
 _Avoid_: agent, client, tool
 
 **Integration**:
-Something `grove setup` wires into the user's machine beyond grove's own config. One of shell, skill or mcp. The skill and the MCP entry go to each platform. Each has a status: added, updated, present, skipped or failed.
+Something `grove setup` wires into the user's machine beyond grove's own config. One of shell, skill or mcp. The shell is once per machine; the skill and the MCP entry go to each platform. Each has a status: added, updated, present, skipped or failed. If one fails, setup still runs the rest and ends with `setup_incomplete`. Not the setup steps.
 _Avoid_: setup steps, plugin, hook
 
 ## Actions
@@ -53,5 +53,5 @@ The text the user gives to find a worktree, matched against branch and folder to
 _Avoid_: search term, filter
 
 **Setup steps**:
-The files to copy and commands to run in a new worktree, as a repo's `.grove.json` lists them.
+The files to copy and commands to run in a new worktree, as a repo's `.grove.json` lists them. Not `grove setup`, and not an integration.
 _Avoid_: hooks, bootstrap, post-create
