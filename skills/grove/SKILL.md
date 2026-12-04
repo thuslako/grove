@@ -10,7 +10,7 @@ Find: `cd "$(grove path <query>)"`. Your shell may not keep a `cd`, so do not us
 Remove:
 
 - `grove rm <q1> <q2> ...` removes many worktrees. A query is a branch or folder token, or a path (it has a slash or starts with `.` or `~`). If any query has no match or several, nothing is removed.
-- `grove rm --merged` lists the clean worktrees whose branch is merged into the default branch. It skips fresh worktrees (a branch with no commits of its own). Add `--yes` to remove them. `grove rm --merged` never prompts.
+- `grove rm --merged` lists the clean worktrees whose branch is merged into the default branch. It skips fresh worktrees (a branch with no commits of its own: only a creation entry in its reflog; without a reflog, a tip equal to the default tip). A branch with commits that was fast-forwarded into the default branch counts as merged. Add `--yes` to remove them. `grove rm --merged` never prompts.
 - Add `--dry-run` to any form to list and remove nothing. Run `git fetch` first if the local default branch may be behind.
 - `grove rm` refuses a main checkout and a dirty worktree (`--force` overrides the dirty one). It keeps the branch unless you add `--delete-branch`, which deletes it only if merged.
 - Several queries and `--merged` print the `rmMany` shape: read `removed` and `failed`.

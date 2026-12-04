@@ -39,21 +39,26 @@ async function defaultBranch(repo: string): Promise<string | undefined> {
 
 const firstLine = (e: unknown) => (e instanceof Error ? e.message : String(e)).split('\n')[0].trim();
 
-/** True when the branch reflog's only entry is its creation: the branch never received a commit. No reflog: false. */
-async function createdOnly(repo: string, branch: string): Promise<boolean> {
+/**
+ * What the branch reflog says: `fresh` when it holds only the creation entry (plus `reset` moves, which add no
+ * commit), `commits` when it records anything else (a commit, a merge, a fast-forward), `none` when there is no reflog.
+ */
+async function reflogState(repo: string, branch: string): Promise<'fresh' | 'commits' | 'none'> {
   try {
     const entries = (await git(repo, ['reflog', 'show', '--format=%gs', `refs/heads/${branch}`])).split('\n').filter(Boolean);
-    return entries.length === 1 && entries[0].startsWith('branch: Created');
+    if (entries.length === 0) return 'none';
+    return entries.every((e) => e.startsWith('branch: Created') || e.startsWith('reset:')) ? 'fresh' : 'commits';
   } catch {
-    return false;
+    return 'none';
   }
 }
 
 /**
  * "Merged" means the branch tip is an ancestor of the default branch `base`: the local one, or its
  * last-fetched `origin/` twin (the local one may be behind). HEAD of the main checkout plays no part.
- * `fresh` is true for a branch with no commits of its own: its reflog holds only the creation entry, or
- * (no reflog) its tip equals the local default branch's tip.
+ * `fresh` is true for a branch with no commits of its own. With a reflog, the reflog decides: only the creation
+ * entry means fresh, recorded commits mean not fresh, even when the tip equals the default tip (fast-forwarded).
+ * Without a reflog, a tip equal to the local default branch's tip is fresh.
  */
 async function mergedState(repo: string, branch: string, base: string | undefined): Promise<{ merged: boolean; fresh: boolean }> {
   const no = { merged: false, fresh: false };
@@ -61,8 +66,8 @@ async function mergedState(repo: string, branch: string, base: string | undefine
   const tip = async (ref: string) => (await gitOk(repo, ['rev-parse', '--verify', '-q', ref])) ? git(repo, ['rev-parse', ref]) : undefined;
   const branchTip = await tip(`refs/heads/${branch}`);
   if (!branchTip) return no;
-  const localTip = await tip(`refs/heads/${base}`);
-  const fresh = (await createdOnly(repo, branch)) || branchTip === localTip;
+  const log = await reflogState(repo, branch);
+  const fresh = log === 'none' ? branchTip === (await tip(`refs/heads/${base}`)) : log === 'fresh';
   for (const ref of [`refs/heads/${base}`, `refs/remotes/origin/${base}`]) {
     if (!(await tip(ref))) continue;
     if (await gitOk(repo, ['merge-base', '--is-ancestor', branchTip, ref])) return { merged: true, fresh };

@@ -256,6 +256,14 @@ test('rm --merged skips a branch that never got a commit, even after main moves 
   assert.deepEqual(j.removed.map((x) => x.branch), ['feat-one']);
 });
 
+test('rm --merged selects a committed branch fast-forwarded into main, tip equal to the main tip; a fresh branch at the main tip stays skipped', () => {
+  const { w, a, wt } = fixture(three);
+  commit(w, wt.one);
+  w.git(a, 'merge', '-q', '--ff-only', 'feat-one'); // main tip == feat-one tip, no commit after
+  const j = JSON.parse(w.run(['rm', '--merged', '--repo', a, '--json']).stdout);
+  assert.deepEqual(j.removed.map((x) => x.branch), ['feat-one']); // feat-two, feat-three: fresh, now also at main's tip
+});
+
 test('rm --merged without a branch reflog falls back to the ancestor check', () => {
   const { w, a, wt } = fixture(three);
   commit(w, a); // main moves on
