@@ -69,7 +69,7 @@ test('no platform detected: skill and mcp are skipped with one reason each, exit
   for (const name of ['skill', 'mcp']) {
     const e = out.integrations.find((i) => i.name === name);
     assert.equal(e.status, 'skipped');
-    assert.match(e.reason, /no agent platform found \(claude\)/);
+    assert.match(e.reason, /no agent platform found \(claude, codex\)/);
   }
   assert.equal(existsSync(join(w.home, '.claude')), false);
 });
