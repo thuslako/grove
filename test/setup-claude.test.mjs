@@ -132,3 +132,46 @@ test('text output lists each integration with its platform', () => {
   assert.match(r.stdout, /skill \(claude\): added/);
   assert.match(r.stdout, /mcp \(claude\): added/);
 });
+
+// Partial failure (ALL-52): one failed integration does not stop the rest; exit 1, setup_incomplete.
+test('one failed and one ok integration: json has code setup_incomplete, the full result, config saved', () => {
+  const w = makeWorld();
+  w.fakeBin('claude', `if (process.argv[3] === 'get') process.exit(1);
+console.error('boom'); process.exit(1);`);
+  const r = w.run(flags(w));
+  assert.equal(r.code, 1);
+  const j = JSON.parse(r.stdout);
+  assert.equal(j.version, 1);
+  assert.equal(j.code, 'setup_incomplete');
+  assert.match(j.message, /mcp \(claude\)/);
+  assert.match(j.message, /boom/);
+  assert.equal(j.integrations.find((i) => i.name === 'skill').status, 'added');
+  const f = j.integrations.find((i) => i.status === 'failed');
+  assert.match(f.reason, /boom/);
+  assert.deepEqual(j.platforms, ['claude']);
+  assert.ok(j.configPath && j.repos);
+  assert.ok(existsSync(j.configPath));
+});
+
+test('text mode: the failed integration is printed once with its reason; the others still print', () => {
+  const w = makeWorld();
+  w.fakeBin('claude', `if (process.argv[3] === 'get') process.exit(1);
+console.error('boom'); process.exit(1);`);
+  const r = w.run(['setup', '--projects', w.projects, '--root', w.root, '--no-shell']);
+  assert.equal(r.code, 1);
+  const all = r.stdout + r.stderr;
+  assert.equal(all.match(/boom/g).length, 1);
+  assert.match(r.stdout, /skill \(claude\): added/);
+  assert.match(r.stdout, /Saved config/);
+});
+
+test('all integrations ok exits 0 with no code; a skipped integration is not a failure', () => {
+  const w = makeWorld();
+  fakeClaude(w);
+  const ok = w.run(flags(w));
+  assert.equal(ok.code, 0, ok.stderr);
+  assert.equal(JSON.parse(ok.stdout).code, undefined);
+  const skipped = w.run(flags(w, '--no-mcp'));
+  assert.equal(skipped.code, 0, skipped.stderr);
+  assert.equal(JSON.parse(skipped.stdout).integrations.find((i) => i.name === 'mcp').status, 'skipped');
+});

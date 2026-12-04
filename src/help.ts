@@ -34,6 +34,8 @@ export const SHAPES = {
   setup: { version: 1, configPath: '...', projectsFolder: '...', groveRoot: '...', repos: ['...'], warnings: [],
     platforms: ['claude'],
     integrations: [{ name: 'shell', status: 'added', target: '...', reason: '...' }, { name: 'skill', platform: 'claude', status: 'updated', target: '...' }] },
+  setupIncomplete: { version: 1, code: 'setup_incomplete', message: '...', configPath: '...', projectsFolder: '...', groveRoot: '...', repos: ['...'], warnings: [],
+    platforms: ['claude'], integrations: [{ name: 'mcp', platform: 'claude', status: 'failed', target: 'claude', reason: '...' }] },
   init: { version: 1, script: '...' },
   version: { version: 1, grove: '0.2.0' },
   error: { version: 1, code: 'no_match', message: '...' },

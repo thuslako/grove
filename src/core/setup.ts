@@ -68,10 +68,17 @@ export function setup(env: Env, input: SetupInput): SetupResult {
   const cfg: Config = { version: 1, projectsFolder, groveRoot, repos };
   saveConfig(env.configPath, cfg);
   const integrations = applyIntegrations(plans, Boolean(input.approve), input.unapprovedReason);
-  return {
+  const result: SetupResult = {
     configPath: env.configPath, projectsFolder, groveRoot, repos,
     platforms: selectPlatforms(env, input).map((p) => p.id),
     warnings: [...icloudWarnings(groveRoot), ...planWarnings(plans)],
     integrations,
   };
+  // The config is saved and every integration ran; a failed one is still an error for the caller.
+  const failed = integrations.filter((i) => i.status === 'failed');
+  if (failed.length) {
+    const what = failed.map((i) => `${i.name}${i.platform ? ` (${i.platform})` : ''}: ${i.reason ?? 'failed'}`);
+    throw new GroveError('setup_incomplete', `setup incomplete, ${failed.length} failed. ${what.join('; ')}`, { ...result });
+  }
+  return result;
 }
